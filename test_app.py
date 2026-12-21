@@ -176,7 +176,7 @@ class OrderTests(unittest.TestCase):
             self.assertEqual(html.count('aria-current="step"'), 1)
             self.assertEqual(html.count('<li class="done"'), 5 if state == "shipped" else index)
         paid = self.client.get("/?state=paid").get_data(as_text=True)
-        self.assertIn('aria-current="step"><b>4</b>Оплачен', ''.join(paid.splitlines()))
+        self.assertIn('aria-current="step"><b>4</b>Оплачена</li>', ''.join(paid.splitlines()))
 
     def test_review_labels(self):
         def counts():

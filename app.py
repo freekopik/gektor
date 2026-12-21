@@ -16,7 +16,7 @@ Path(app.instance_path).mkdir(exist_ok=True)
 DATA = Path(__file__).parent / "data"
 SOURCE = json.loads((DATA / "order.json").read_text(encoding="utf-8"))
 
-STEPS = ["Получена", "Подбор товаров", "Предложение", "Оплачен", "Отгружена"]
+STEPS = ["Получена", "Подбор товаров", "Предложение", "Оплачена", "Отгружена"]
 # Snapshot name, current step, payment, customer message.
 STATES = {
     "received": ("Заявка получена", 0, "none", "Мы получили заявку",
