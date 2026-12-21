@@ -38,6 +38,7 @@
 <div class="flex"><strong>{{ 'Счёт' if o.invoice else 'Сумма заявки' }}{% if o.invoice %} № {{ o.invoice.number }}{% endif %}</strong>
 <span class="badge {{ o.paymentStatus }}">{{ {'paid':'Оплачен','unpaid':'Не оплачен','none':'Нет счёта'}[o.paymentStatus] }}</span></div>
 <div class="money">{{ o.totalKopecks|rub }}</div>
+<p id="difference" {{ 'hidden' if not o.priceChangeKopecks }}>{{ '+' if o.priceChangeKopecks > 0 }}{{ o.priceChangeKopecks|rub }} к исходному счёту</p>
 <p id="bill-note">{{ 'Оплата недоступна до согласования замен.' if o.paymentBlocked and o.step else 'За 9 из 10 позиций. Итог может измениться.' if o.step==1 else 'Сумма появится после подбора товаров.' if not o.step else 'За 9 позиций из предложения.' }}</p>
 {% if o.invoice %}<a class="download" href="{{ o.invoice.url }}" download>{{ icon('download') }}<span id="bill-label">{{ 'Текущий счёт' if o.paymentBlocked else 'Скачать счёт' }}</span> <small>PDF</small></a>
 {% else %}<button class="download" disabled>{{ icon('clock-3') }}Счёт готовится</button>{% endif %}
@@ -63,7 +64,7 @@
 <p><b>Заявка получена.</b> Пока нет предложения поставщика, проверять нечего.</p>
 <p><b>Подбор и готовое предложение.</b> Нажмите на подобранный товар. Решение и комментарий можно изменить или снять до оплаты. Для позиций без предложения проверка недоступна.</p>
 <p><b>После оплаты и отгрузки.</b> Проверка завершена. В составе заявки видны товары и сроки отгрузки.</p>
-<p>Переключатель демо показывает этапы одной заявки. Ваши решения сохраняются в этом браузере. Можно отметить несколько товаров подряд. Когда все позиции проверены, нажмите «Выбрать замены». До согласования оплата закрыта. В демо варианты учебные, комментарии поставщику не отправляются.</p>
+<p>Переключатель демо показывает этапы одной заявки. Ваши решения сохраняются в этом браузере. При подборе выберите аналог сразу в карточке. В готовом предложении можно собрать несколько запросов и нажать «Выбрать замены». До согласования оплата закрыта. В демо варианты учебные, комментарии поставщику не отправляются.</p>
 </details></div>
 {% if o.invoice %}
 <button id="next" disabled>Проверить товары {{ icon('chevron-right') }}</button>
@@ -101,19 +102,20 @@
 <form id="decision">
 <div class="flex"><h2 id="review-title">{{ "Выберите товар" if o.choosingReplacements else "Проверка товара" }}</h2>
 <button type="button" id="dismiss" aria-label="Закрыть">{{ icon('x') }}</button></div>
-<p role="status" id="ordinal"></p>
+<p role="status" id="ordinal"></p><p id="saved-total" role="status" hidden></p>
 <div class="compare"><small>В вашей заявке</small><strong id="requested"></strong>
 <small>{{ "Прежний товар" if o.choosingReplacements else "Предложение поставщика" }}</small><strong id="offered"></strong><p id="price"></p></div>
 <p id="history" hidden></p>
 <div id="editing">
-<fieldset id="options" hidden><legend>Варианты по той же цене</legend></fieldset>
 <div class="choices" id="choices">
 <label><input type="radio" name="choice" value="approved" required> Подходит</label>
 <label><input type="radio" name="choice" value="replace"> Нужна замена</label>
 </div>
+<fieldset id="options" hidden disabled><legend>Варианты замены</legend></fieldset>
+<div id="preview" hidden aria-live="polite"></div>
 <label id="reason" hidden>Что нужно заменить?
 <textarea maxlength="500" rows="3" placeholder="Например, нужна труба другого производителя"></textarea></label>
-<p class="hint">{{ "Учебные аналоги. Цена и срок отгрузки не меняются." if o.choosingReplacements else "Решения сохраняются на сервере для этого браузера. В демо поставщик не получает сообщения." }}</p>
+<p class="hint">{{ "Учебные аналоги. Срок отгрузки сохраняется." if o.choosingReplacements else "Решения сохраняются на сервере для этого браузера. В демо поставщик не получает сообщения." }}</p>
 <p role="alert" id="error"></p>
 <button class="download" id="save">Сохранить решение</button>
 <button type="button" id="undo" hidden>Снять решение</button></div>

@@ -222,3 +222,11 @@ td:last-child{flex-wrap:wrap;gap:5px}
 #options label:has(:checked){border-color:#136e56;background:#f0faf5;color:#136e56}
 #history{font-size:13px}
 @media(max-width:1060px){.review-bar{flex-wrap:wrap}}
+#options label strong{display:block;color:#136e56;margin-top:3px}
+#options label input{flex:none}
+#preview,#saved-total{color:#126748;background:#edf8f4;font-size:13px;white-space:pre-line;padding:10px 13px;border-radius:10px;margin:10px 0;font-weight:700}
+#difference{font-size:13px;color:#334155;font-weight:750;margin-bottom:4px}
+#review:has(#options:not([hidden])) .compare{padding:10px 13px;margin:10px 0}
+#review:has(#options:not([hidden])) .hint{display:none}
+#options{margin:10px 0}
+@media(max-width:600px){#options label{padding:8px 10px}#review{padding:16px}}
