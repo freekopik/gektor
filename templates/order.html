@@ -16,7 +16,7 @@
 <span class="cabinet">Кабинет покупателя</span>
 <label class="demo">{{ icon('sliders-horizontal') }}Демо<span> · Сценарии заявки</span>{{ icon('chevron-down') }}
 <select aria-label="Выбрать демонстрационный сценарий заявки">
-{% for key, data in states.items() %}<option value="{{ key }}" {% if (o.paymentBlocked and key in ('paid','shipped')) %}disabled{% endif %} {{ 'selected' if o.state==key }}>{{ data[0] }}{{ ' · сначала согласуйте замены' if o.paymentBlocked and key in ('paid','shipped') }}</option>{% endfor %}
+{% for key, data in states.items() %}<option value="{{ key }}" {% if (o.paymentBlocked and key in ('paid','shipped')) %}disabled{% endif %} {{ 'selected' if o.state==key }}>{{ data[0] }}{{ ' · через предложение' if o.paymentBlocked and key in ('paid','shipped') }}</option>{% endfor %}
 </select></label>
 <button class="profile" data-open aria-label="Реквизиты покупателя">УП</button>
 </div></header>
@@ -35,12 +35,16 @@
 {% endfor %}</ol>
 </article>
 <article class="panel bill">
-<div class="flex"><strong>{{ 'Счёт' if o.invoice else 'Сумма заявки' }}{% if o.invoice %} № {{ o.invoice.number }}{% endif %}</strong>
+<div class="flex"><strong>{{ 'Предварительный счёт' if o.state=='matching' else 'Счёт' if o.invoice else 'Сумма заявки' }}{% if o.invoice and o.state!='matching' %} № {{ o.invoice.number }}{% endif %}</strong>
 <span class="badge {{ o.paymentStatus }}">{{ {'paid':'Оплачен','unpaid':'Не оплачен','none':'Нет счёта'}[o.paymentStatus] }}</span></div>
 <div class="money">{{ o.totalKopecks|rub }}</div>
 <p id="difference" {{ 'hidden' if not o.priceChangeKopecks }}>{{ '+' if o.priceChangeKopecks > 0 }}{{ o.priceChangeKopecks|rub }} к исходному счёту</p>
-<p id="bill-note">{{ 'Оплата недоступна до согласования замен.' if o.paymentBlocked and o.step else 'За 9 из 10 позиций. Итог может измениться.' if o.step==1 else 'Сумма появится после подбора товаров.' if not o.step else 'За 9 позиций из предложения.' }}</p>
-{% if o.invoice %}<a class="download" href="{{ o.invoice.url }}" download>{{ icon('download') }}<span id="bill-label">{{ 'Текущий счёт' if o.paymentBlocked else 'Скачать счёт' }}</span> <small>PDF</small></a>
+<p id="bill-note">{{ 'За 9 из 10 позиций. Итог может измениться.' if o.step==1 else 'Сумма появится после подбора товаров.' if not o.step else 'За 9 позиций из предложения.' }}</p>
+{% if o.state=='offer' %}
+<button type="button" id="approve" class="download" disabled>Согласовать предложение</button>
+<p id="approval-error" role="alert"></p>
+{% endif %}
+{% if o.invoice %}<a class="download" href="{{ o.invoice.url }}" download>{{ icon('download') }}<span id="bill-label">Скачать счёт</span> <small>PDF</small></a>
 {% else %}<button class="download" disabled>{{ icon('clock-3') }}Счёт готовится</button>{% endif %}
 </article>
 </section>
@@ -60,7 +64,7 @@
 <details class="rules">
 <summary>Когда можно проверить товар?</summary>
 <p><b>Заявка получена.</b> Пока нет предложения поставщика, проверять нечего.</p>
-<p><b>Подбор и готовое предложение.</b> Нажмите на подобранный товар. Решение и комментарий можно изменить или снять до оплаты. Для позиций без предложения проверка недоступна.</p>
+<p><b>Подбор и готовое предложение.</b> Нажмите на подобранный товар. Выбор можно изменить до оплаты. Согласование на этапе «Предложение» подтверждает все 9 позиций сразу. После замены товара согласуйте предложение заново. Для позиций без предложения проверка недоступна.</p>
 <p><b>После оплаты и отгрузки.</b> Проверка завершена. В составе заявки видны товары и сроки отгрузки.</p>
 <p>Переключатель демо показывает этапы одной заявки. Ваши решения сохраняются в этом браузере. На обоих этапах нажмите «Нужна замена», выберите аналог и проверьте новый итог перед сохранением. Варианты учебные.</p>
 </details></div>
@@ -94,6 +98,15 @@
 </main>
 <dialog aria-labelledby="details"><div class="flex"><h2 id="details">Реквизиты плательщика</h2><form method="dialog"><button aria-label="Закрыть">{{ icon('x') }}</button></form></div>
 <dl>{% for field, name in [('name','Покупатель'),('inn','ИНН'),('kpp','КПП'),('address','Адрес'),('email','Эл. почта')] %}<dt>{{ name }}</dt><dd>{{ o.payer[field] }}</dd>{% endfor %}</dl><p>{{ o.payer.note }}</p></dialog>
+{% if o.state=='offer' %}
+<dialog id="checkout" aria-labelledby="pay-title">
+<div class="flex"><h2 id="pay-title">Оплата в демо</h2><form method="dialog"><button aria-label="Закрыть">{{ icon('x') }}</button></form></div>
+<p>Заявка № {{ o.number }} · 9 товаров</p>
+<div class="money" id="pay-total"></div>
+<p>Это учебная оплата. Деньги не спишутся.</p>
+<a class="download" href="/?state=paid">Подтвердить оплату в демо</a>
+</dialog>
+{% endif %}
 {% if editable %}
 <dialog id="review" aria-labelledby="review-title">
 <form id="decision">

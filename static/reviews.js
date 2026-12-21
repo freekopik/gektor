@@ -13,7 +13,7 @@
     const response = await fetch(api + path + state, {
       ...options, signal: AbortSignal.timeout(12000)
     });
-    if (response.status === 409) location.replace('/?state=matching');
+    if (response.status === 409) throw new Error((await response.json()).error);
     if (!response.ok) throw new Error('HTTP ' + response.status);
     return response.json();
   }
@@ -30,29 +30,61 @@
     });
   }
 
+  function renderApproval(data) {
+    const action = byId('approve');
+    const error = byId('approval-error');
+    error.textContent = '';
+    action.disabled = data.replacementIds.length > 0;
+    action.textContent = data.offerApproved ? 'Перейти к оплате' : 'Согласовать предложение';
+    action.onclick = async () => {
+      if (data.offerApproved) {
+        byId('pay-total').textContent = money(data.totalKopecks);
+        byId('checkout').showModal();
+        return;
+      }
+      action.disabled = true;
+      buttons.forEach(b => b.disabled = true);
+      next.disabled = true;
+      try {
+        const confirmed = await request('/approval', {
+          method: 'PUT', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({version: data.offerVersion})
+        });
+        render(confirmed);
+      } catch (e) {
+        await load();
+        error.textContent = e.message.startsWith('Предложение') ? e.message :
+          'Не удалось подтвердить согласование. Проверьте состав и повторите попытку.';
+      }
+    };
+  }
+
   function render(data) {
     reviews = data.reviews;
     items = data.items.filter(item => item.status === 'matched');
     total = data.totalKopecks;
     document.querySelector('.money').textContent = money(total);
-    document.querySelector('.bill strong').textContent = 'Счёт № ' + data.invoice.number;
-    document.querySelector('a.download').href = data.invoice.url;
+    document.querySelector('.bill strong').textContent = data.invoice.preliminary
+      ? 'Предварительный счёт' : 'Счёт № ' + data.invoice.number;
+    document.querySelector('.bill a.download').href = data.invoice.url;
     byId('difference').hidden = !data.priceChangeKopecks;
     byId('difference').textContent = signed(data.priceChangeKopecks) + ' к исходному счёту';
     for (const option of document.querySelectorAll('select option')) {
       if (['paid', 'shipped'].includes(option.value)) {
         option.disabled = data.paymentBlocked;
         option.textContent = option.textContent.split(' · ')[0]
-          + (data.paymentBlocked ? ' · сначала согласуйте замены' : '');
+          + (data.paymentBlocked ? ' · через предложение' : '');
       }
     }
-    byId('bill-label').textContent = data.paymentBlocked ? 'Текущий счёт' : 'Скачать счёт';
-    byId('bill-note').textContent = data.paymentBlocked ? 'Оплата недоступна до согласования замен.'
-      : (data.step === 1 ? 'За 9 из 10 позиций. Итог может измениться.' : 'За 9 позиций из предложения.');
+    byId('bill-note').textContent = data.invoice.preliminary
+      ? 'За 9 из 10 позиций. Итог может измениться.'
+      : data.offerApproved ? 'Согласовано · 9 позиций' : 'Согласование охватывает все 9 позиций.';
+    document.querySelector('.hero h2').textContent = data.title;
+    if (data.state === 'offer') renderApproval(data);
     document.querySelector('.hero p').textContent = data.processingNote;
     const decisions = Object.values(reviews);
     const count = decisions.filter(r => r.decision === 'approved').length;
-    byId('progress').textContent = decisions.length === buttons.length && data.paymentBlocked
+    byId('progress').textContent = decisions.length === buttons.length && data.replacementIds.length
       ? `Подходят — ${count} · На замену — ${data.replacementIds.length}`
       : decisions.length === buttons.length
       ? `Проверка завершена · Подходят — ${count} · На замену — ${decisions.length - count}`
@@ -76,14 +108,16 @@
       button.onclick = () => openItem(button.dataset.id);
     }
     next.disabled = false;
-    if (decisions.length === buttons.length && data.paymentBlocked) {
+    next.hidden = false;
+    if (decisions.length === buttons.length && data.replacementIds.length) {
       next.textContent = 'Проверить замену →';
       next.onclick = () => openItem(String(data.replacementIds[0]));
       return;
     }
     if (decisions.length === buttons.length) {
-      next.textContent = data.state === 'offer' ? 'Показать оплату в демо →' : 'К предложению →';
-      next.onclick = () => location.assign('/?state=' + (data.state === 'offer' ? 'paid' : 'offer'));
+      next.hidden = data.state === 'offer';
+      next.textContent = 'К предложению →';
+      next.onclick = () => location.assign('/?state=offer');
       return;
     }
     next.textContent = (decisions.length ? 'Продолжить проверку' : 'Проверить товары') + ' →';
@@ -94,6 +128,7 @@
   }
 
   async function load() {
+    if (byId('approve')) byId('approve').disabled = true;
     next.disabled = true;
     buttons.forEach(b => b.disabled = true);
     try {

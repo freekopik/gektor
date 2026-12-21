@@ -226,3 +226,11 @@ td:last-child{flex-wrap:wrap;gap:5px}
 #review:has(#options:not([hidden])) .hint{display:none}
 #options{margin:10px 0}
 @media(max-width:600px){#options label{padding:8px 10px}#review{padding:16px}}
+
+#approve{width:100%;margin-top:15px}
+#approval-error:not(:empty){color:#a73218;margin-top:8px}
+#approval-error + a.download{margin-top:8px;background:#f2f4f8;color:#29384b;height:40px}
+#approval-error + a.download:hover{background:#e5e9ef}
+#approval-error + a.download small{border-color:#b4bece}
+#checkout p{margin-top:10px}
+@media(max-width:375px){body[data-state=matching] .bill .flex{flex-wrap:wrap;gap:6px}}
