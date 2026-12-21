@@ -53,14 +53,18 @@ class OrderTests(unittest.TestCase):
         replacement = {"decision": "replace", "comment": "Другой производитель"}
         self.assertEqual(self.client.put(path, json=replacement).status_code, 200)
         self.assertEqual(self.order()["reviews"]["1"], replacement)
-        self.assertEqual(self.order("offer")["reviews"], {})
+        for state in ("offer", "paid", "shipped"):
+            self.assertEqual(self.order(state)["reviews"]["1"], replacement)
+        self.assertEqual(self.order("received")["reviews"], {})
+        self.assertEqual(self.client.delete(path + "?state=paid").status_code, 409)
         other = app.test_client()
         self.assertEqual(other.get("/api/orders/853933").get_json()["reviews"], {})
         other.delete(path)
         self.assertEqual(self.order()["reviews"]["1"], replacement)
-        self.client.put(path, json={"decision": "approved"})
+        self.client.put(path + "?state=offer", json={"decision": "approved"})
         self.assertEqual(self.order()["reviews"]["1"], {"decision": "approved", "comment": ""})
         self.assertEqual(self.client.delete(path).status_code, 200)
+        self.assertEqual(self.order("offer")["reviews"], {})
         self.assertEqual(self.order()["reviews"], {})
 
     def test_review_validation(self):

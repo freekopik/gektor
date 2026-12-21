@@ -1,4 +1,4 @@
-"""Buyer order service. Each demo URL represents an independent snapshot."""
+"""Buyer order service. Demo stages share buyer decisions."""
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -76,7 +76,7 @@ def index():
 @app.get("/api/orders/853933")
 def api():
     order = snapshot()
-    order["reviews"] = load_reviews(order["state"])
+    order["reviews"] = load_reviews() if order["processedCount"] else {}
     return jsonify(order)
 
 
@@ -89,7 +89,7 @@ def review(item_id):
     if order["paymentStatus"] != "unpaid" or item["status"] != "matched":
         abort(409)
     change_review(order["state"], item_id)
-    return jsonify(reviews=load_reviews(order["state"]))
+    return jsonify(reviews=load_reviews())
 
 
 @app.get("/materials/invoice-demo.pdf")

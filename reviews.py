@@ -1,4 +1,4 @@
-"""Private demo decisions, scoped to a browser, scenario and order line."""
+"""Private demo decisions, scoped to a browser and order line."""
 from contextlib import closing
 import hashlib
 import re
@@ -39,16 +39,17 @@ def connect():
     return db
 
 
-def load_reviews(state):
+def load_reviews():
+    # Earlier versions saved separate decisions per scenario. Last edit wins.
     with closing(connect()) as db:
         rows = db.execute("""SELECT item, decision, comment FROM reviews
-            WHERE visitor=? AND scenario=? AND updated>?""",
-            (visitor(), state, int(time.time()) - TTL))
+            WHERE visitor=? AND updated>? ORDER BY updated, rowid""",
+            (visitor(), int(time.time()) - TTL))
         return {item: dict(decision=choice, comment=note) for item, choice, note in rows}
 
 
 def change_review(state, item):
-    key = (visitor(), state, item)
+    owner = visitor()
     now = int(time.time())
     if request.method == "PUT":
         body = request.get_json(silent=True)
@@ -64,8 +65,8 @@ def change_review(state, item):
             note = ""
     with closing(connect()) as db, db:
         db.execute("DELETE FROM reviews WHERE updated <= ?", (now - TTL,))
-        if request.method == "DELETE":
-            db.execute("DELETE FROM reviews WHERE visitor=? AND scenario=? AND item=?", key)
-        else:
-            db.execute("INSERT OR REPLACE INTO reviews VALUES (?, ?, ?, ?, ?, ?)",
-                       (*key, choice, note, now))
+        # Replace all previous versions atomically. Scenario records where the edit was made.
+        db.execute("DELETE FROM reviews WHERE visitor=? AND item=?", (owner, item))
+        if request.method == "PUT":
+            db.execute("INSERT INTO reviews VALUES (?, ?, ?, ?, ?, ?)",
+                       (owner, state, item, choice, note, now))
