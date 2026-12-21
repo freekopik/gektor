@@ -14,8 +14,8 @@
 <header><div class="wrap flex">
 <div class="brand"><img src="/static/logo.svg" alt="">Пульсар</div>
 <span class="cabinet">Кабинет покупателя</span>
-<label class="demo">{{ icon('sliders-horizontal') }}Демо<span>режим</span>{{ icon('chevron-down') }}
-<select aria-label="Демонстрация этапов заявки">
+<label class="demo">{{ icon('sliders-horizontal') }}Демо<span> · Сценарии заявки</span>{{ icon('chevron-down') }}
+<select aria-label="Выбрать демонстрационный сценарий заявки">
 {% for key, data in states.items() %}<option value="{{ key }}" {{ 'selected' if o.state==key }}>{{ data[0] }}</option>{% endfor %}
 </select></label>
 <button class="profile" data-open aria-label="Реквизиты покупателя">УП</button>
@@ -66,13 +66,13 @@
 <td><div class="product"><span class="thumb"><img src="/static/{{ i.id }}.svg" alt=""></span>
 <div><strong>{{ i.clientName }}</strong>
 <div class="supplier {{ i.status }}">{{ icon('arrow-down-right' if i.supplierName else 'clock-3' if i.status=='pending' else 'x') }}
-<span>{{ i.supplierName or ('Ожидает подбора' if i.status=='pending' else 'Нет предложения') }}</span></div>
+<span>{{ i.supplierName or ('Ожидает подбора' if i.status=='pending' else 'Подбор завершён · Товар не найден') }}</span></div>
 {% if i.supplierSku %}<span class="sku">{{ i.supplierSku }}</span>{% endif %}</div></div></td>
 <td data-label="Кол-во">{{ i.quantity }} {{ i.unit }}</td>
 <td data-label="Цена за ед.">{{ i.unitPriceKopecks|rub }}</td>
 <td data-label="Сумма"><strong>{{ i.lineTotalKopecks|rub }}</strong></td>
 <td data-label="Отгрузка после оплаты">{% if i.shippingEta %}<span class="eta">{{ icon('truck') }}{{ i.shippingEta.replace(' после оплаты','').replace('-','–') }}</span>
-{% if editable %}<button class="review-item" data-id="{{ i.id }}" disabled>Проверить</button>{% endif %}
+{% if editable %}<button class="review-item" aria-haspopup="dialog" aria-label="Проверить товар {{ i.clientName }}" data-id="{{ i.id }}" disabled>Проверить</button>{% endif %}
 {% else %}{{ 'Уточняем' if i.status=='pending' else '—' }}{% endif %}</td>
 </tr>
 {% endfor %}

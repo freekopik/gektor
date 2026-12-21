@@ -41,7 +41,10 @@ class OrderTests(unittest.TestCase):
         self.assertIsNone(received["totalKopecks"])
         self.assertTrue(all(i["supplierName"] is None for i in received["items"]))
         self.assertEqual(self.order("paid")["paymentStatus"], "paid")
-        self.assertEqual(self.order("shipped")["items"][-1]["status"], "unavailable")
+        for state in ("offer", "paid", "shipped"):
+            items = self.order(state)["items"]
+            self.assertNotIn("pending", [item["status"] for item in items])
+            self.assertEqual(items[-1]["status"], "unavailable")
         self.assertEqual(self.order()["items"][-1]["status"], "pending")
 
     def test_reviews(self):
