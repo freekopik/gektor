@@ -68,7 +68,7 @@ docker compose up --build
 
 Откройте http://127.0.0.1:8539/ . Для остановки используйте docker compose down.
 
-Для разработки и тестов с Python 3.13 в Linux или WSL выполните
+Для разработки и тестов с Python 3.13 в Bash выполните
 
 ~~~sh
 python3 -m venv .venv
@@ -80,32 +80,16 @@ python -m flask run --port 8539
 
 Тесты проверяют состояния, деньги, отсутствие цены, изоляцию решений, проверку входных данных и содержимое PDF.
 
-## Публикация с ноутбука
+## Развёртывание на сервере
 
-Нужна чистая Ubuntu 26.04 с доступом по SSH, открытыми TCP 80 и 443 и публичным IP. Ниже используется SSH-алиас pulsar с правами root. При переносе замените IP в deploy/gektor.conf и командах. На сервере не нужны Git, ключи GitHub или доступ к репозиторию.
+Приложение работает на Ubuntu 26.04. Docker Compose запускает Flask через Gunicorn, Nginx принимает HTTPS-запросы, а таймер systemd проверяет необходимость продления сертификата Let's Encrypt.
 
-Один раз на сервере установите зависимости и получите сертификат. Стандартный сайт Nginx должен обслуживать /var/www/html по HTTP. Ознакомьтесь с условиями Let's Encrypt перед использованием --agree-tos.
+1. Укажите публичный IPv4 сервера и передайте на VPS архив текущего коммита по SSH.
+2. При первой публикации установите Docker, Nginx и Certbot, откройте порты 80 и 443 и получите сертификат на IP.
+3. Подставьте адрес сервера в [конфигурацию Nginx](deploy/gektor.conf) и запустите [скрипт развёртывания](deploy/start.sh) из `/opt/gektor`.
+4. Проверьте ответ HTTPS (HTTP 200), состояние контейнера и таймер продления сертификата.
 
-~~~sh
-apt-get update
-apt-get install -y nginx docker.io docker-compose-v2 python3-venv
-systemctl enable --now docker nginx
-mkdir -p /opt/gektor
-python3 -m venv /opt/pulsar-certbot
-/opt/pulsar-certbot/bin/pip install certbot==5.12.1
-/opt/pulsar-certbot/bin/certbot certonly -n --agree-tos --register-unsafely-without-email --preferred-profile shortlived --webroot -w /var/www/html --ip-address 48.102.35.121
-~~~
-
-Для каждой публикации из корня проекта на ноутбуке в WSL передайте только нужные файлы и запустите сборку на сервере.
-
-~~~sh
-set -o pipefail
-git archive HEAD app.py reviews.py invoice.py data static templates requirements.txt Dockerfile compose.yaml deploy .dockerignore | ssh pulsar 'cd /opt/gektor && tar -xf - && sh deploy/start.sh'
-curl -fsSI https://48.102.35.121/
-ssh pulsar 'cd /opt/gektor && docker compose ps && systemctl list-timers gektor-renew.timer'
-~~~
-
-Скрипт проверяет ответ приложения перед перезагрузкой Nginx. Для [короткоживущего сертификата IP](https://letsencrypt.org/2026/03/11/shorter-certs-certbot) таймер проверяет необходимость продления четыре раза в сутки. Проверка механизма продления выполняется на сервере командой /opt/pulsar-certbot/bin/certbot renew --dry-run.
+[Команды для первой публикации и обновления](deploy/README.md)
 
 ## Границы прототипа
 
