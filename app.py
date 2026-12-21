@@ -50,8 +50,6 @@ def variants(item):
 
 def snapshot(reviews, state):
     pending = [key for key, review in reviews.items() if review["decision"] == "replace"]
-    ready = bool(pending) and len(reviews) == SOURCE["processedCount"]
-    choosing = ready and state == "matching" and request.args.get("view") == "replacements"
     if state in ("paid", "shipped") and pending:
         abort(409, description="Сначала согласуйте замены")
     if state not in STATES:
@@ -59,7 +57,7 @@ def snapshot(reviews, state):
     _, step, payment, title, note = STATES[state]
     order = deepcopy(SOURCE)
     order.update(paymentBlocked=bool(pending), replacementIds=pending,
-                 choosingReplacements=choosing and step != 0, reviews=reviews if step else {})
+                 reviews=reviews if step else {})
     if step == 0:
         order["invoice"] = None
         for item in order["items"]:
@@ -86,20 +84,13 @@ def snapshot(reviews, state):
             item.update(supplierName=selected["name"], supplierSku=selected["sku"], substituted=True)
             item["unitPriceKopecks"] = selected["unitPriceKopecks"]
             item["lineTotalKopecks"] = item["quantity"] * selected["unitPriceKopecks"]
-        if state == "matching" and (not choosing or item["id"] in pending):
+        if payment == "unpaid":
             item["options"] = [v for v in options if v != selected] + [selected]
     if any(item.get("substituted") for item in matched):
         order["invoice"].update(number="DEMO-853933-R", filename="invoice-revised.pdf",
                                 url="/materials/invoice-revised.pdf")
-    if choosing and step:
-        title = "Выберите замены"
-        note = "Остались только товары, для которых вы запросили замену. Сравните цены и итог счёта. После выбора вернёмся к предложению."
-    elif pending and state == "matching":
+    if pending and step:
         note = "Откройте отмеченные позиции и выберите аналоги в карточках. До согласования оплата недоступна."
-    elif ready and step:
-        note = "Отметьте все товары, которые хотите заменить, и нажмите «Выбрать замены». До согласования оплата недоступна."
-    elif pending and step:
-        note = "Завершите проверку всех подобранных товаров. Затем покажем варианты замены. До согласования оплата недоступна."
     elif step == 2 and payment == "unpaid" and len(reviews) == len(matched):
         note = "Все 9 предложений согласованы. Тройник DN160/110 не вошёл в счёт. Можно перейти к демонстрации оплаты."
     total = sum(i["lineTotalKopecks"] for i in matched)
@@ -133,8 +124,6 @@ def conflict(error):
 @app.get("/")
 def index():
     order = current_order()
-    if request.args.get("view") == "replacements" and not order["choosingReplacements"]:
-        return redirect("/?state=matching")
     return render_template("order.html", o=order, steps=STEPS, states=STATES)
 
 
@@ -151,8 +140,6 @@ def review(item_id):
         if not item:
             abort(404)
         if order["paymentStatus"] != "unpaid" or item["status"] != "matched":
-            abort(409)
-        if request.args.get("view") == "replacements" and not order["choosingReplacements"]:
             abort(409)
         change_review(db, order, item)
         updated = snapshot(load_reviews(db), order["state"])

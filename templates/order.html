@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="/static/style.css">
 <script src="/static/order.js" defer></script>
 </head>
-<body data-choosing="{{ 1 if o.choosingReplacements else 0 }}" data-state="{{ o.state }}" data-payment="{{ o.paymentStatus }}">
+<body data-state="{{ o.state }}" data-payment="{{ o.paymentStatus }}">
 {% set editable = o.paymentStatus == 'unpaid' %}
 <header><div class="wrap flex">
 <div class="brand"><img src="/static/logo.svg" alt="">Пульсар</div>
@@ -46,14 +46,12 @@
 </section>
 <section class="panel goods">
 <div class="toolbar flex">
-<h2>{{ 'Товары на замену' if o.choosingReplacements else 'Состав заявки' }}</h2>
-{% if not o.choosingReplacements %}
+<h2>Состав заявки</h2>
 <div class="filters" aria-label="Отбор позиций">
 {% for key, label, count in [('all','Все',o.totalCount),('matched','Подобраны',o.processedCount),('unavailable' if o.step>1 else 'pending','Без предложения' if o.step>1 else 'В подборе',o.totalCount-o.processedCount)] %}
 <button data-filter="{{ key }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ label }} <span>{{ count }}</span></button>
 {% endfor %}</div>
 <label class="search">{{ icon('search') }}<input type="search" placeholder="Поиск по товарам" aria-label="Поиск по названию или артикулу"></label>
-{% else %}<a class="back-offer" href="/?state=offer">← Все товары предложения</a>{% endif %}
 </div>
 {% if o.paymentStatus != 'paid' %}
 <div class="review-bar flex">
@@ -64,7 +62,7 @@
 <p><b>Заявка получена.</b> Пока нет предложения поставщика, проверять нечего.</p>
 <p><b>Подбор и готовое предложение.</b> Нажмите на подобранный товар. Решение и комментарий можно изменить или снять до оплаты. Для позиций без предложения проверка недоступна.</p>
 <p><b>После оплаты и отгрузки.</b> Проверка завершена. В составе заявки видны товары и сроки отгрузки.</p>
-<p>Переключатель демо показывает этапы одной заявки. Ваши решения сохраняются в этом браузере. При подборе выберите аналог сразу в карточке. В готовом предложении можно собрать несколько запросов и нажать «Выбрать замены». До согласования оплата закрыта. В демо варианты учебные, комментарии поставщику не отправляются.</p>
+<p>Переключатель демо показывает этапы одной заявки. Ваши решения сохраняются в этом браузере. На обоих этапах нажмите «Нужна замена», выберите аналог и проверьте новый итог перед сохранением. Варианты учебные.</p>
 </details></div>
 {% if o.invoice %}
 <button id="next" disabled>Проверить товары {{ icon('chevron-right') }}</button>
@@ -74,14 +72,13 @@
 <table>
 <thead><tr><th>Товар в заявке / предложение</th><th>Кол-во</th><th>Цена за ед.</th><th>Сумма</th><th>Отгрузка после оплаты</th></tr></thead>
 <tbody>
-{% for i in o['items'] if not o.choosingReplacements or i.id in o.replacementIds %}
+{% for i in o['items'] %}
 <tr data-status="{{ i.status }}">
 <td><div class="product"><span class="thumb"><img src="/static/{{ i.id }}.svg" alt=""></span>
 <div><strong>{{ i.clientName }}</strong>
-{% if o.choosingReplacements %}<div class="request-note">{{ o.reviews[i.id].comment }}</div>{% endif %}
 <div class="supplier {{ i.status }}">{{ icon('arrow-down-right' if i.supplierName else 'clock-3' if i.status=='pending' else 'x') }}
 <span>{{ i.supplierName or ('Ожидает подбора' if i.status=='pending' else 'Подбор завершён · Товар не найден') }}</span></div>
-{% if i.supplierSku %}<span class="sku">{{ i.supplierSku }}{{ ' · Согласованная замена' if i.substituted and not o.choosingReplacements else ' · Прежний товар' if o.choosingReplacements }}</span>{% endif %}</div></div></td>
+{% if i.supplierSku %}<span class="sku">{{ i.supplierSku }}{{ ' · Согласованная замена' if i.substituted else '' }}</span>{% endif %}</div></div></td>
 <td data-label="Кол-во">{{ i.quantity }} {{ i.unit }}</td>
 <td data-label="Цена за ед.">{{ i.unitPriceKopecks|rub }}</td>
 <td data-label="Сумма"><strong>{{ i.lineTotalKopecks|rub }}</strong></td>
@@ -100,11 +97,11 @@
 {% if editable %}
 <dialog id="review" aria-labelledby="review-title">
 <form id="decision">
-<div class="flex"><h2 id="review-title">{{ "Выберите товар" if o.choosingReplacements else "Проверка товара" }}</h2>
+<div class="flex"><h2 id="review-title">Проверка товара</h2>
 <button type="button" id="dismiss" aria-label="Закрыть">{{ icon('x') }}</button></div>
 <p role="status" id="ordinal"></p><p id="saved-total" role="status" hidden></p>
 <div class="compare"><small>В вашей заявке</small><strong id="requested"></strong>
-<small>{{ "Прежний товар" if o.choosingReplacements else "Предложение поставщика" }}</small><strong id="offered"></strong><p id="price"></p></div>
+<small>Предложение поставщика</small><strong id="offered"></strong><p id="price"></p></div>
 <p id="history" hidden></p>
 <div id="editing">
 <div class="choices" id="choices">
@@ -113,9 +110,7 @@
 </div>
 <fieldset id="options" hidden disabled><legend>Варианты замены</legend></fieldset>
 <div id="preview" hidden aria-live="polite"></div>
-<label id="reason" hidden>Что нужно заменить?
-<textarea maxlength="500" rows="3" placeholder="Например, нужна труба другого производителя"></textarea></label>
-<p class="hint">{{ "Учебные аналоги. Срок отгрузки сохраняется." if o.choosingReplacements else "Решения сохраняются на сервере для этого браузера. В демо поставщик не получает сообщения." }}</p>
+<p class="hint">Выбор сохранится для этого браузера. Срок отгрузки при замене не меняется.</p>
 <p role="alert" id="error"></p>
 <button class="download" id="save">Сохранить решение</button>
 <button type="button" id="undo" hidden>Снять решение</button></div>

@@ -196,8 +196,6 @@ li:not(:last-child):after{left:9px;top:20px;width:2px;height:8px}
 .choices label{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;border:1px solid #dfe3ea;padding:11px 0;border-radius:10px;cursor:pointer;font-weight:700}
 .choices input{margin:0;accent-color:#136e56}
 .choices label:has(:checked){border-color:#136e56;background:#f0faf5;color:#136e56}
-#reason{font-size:13px}
-textarea{display:block;resize:vertical;width:100%;padding:10px;font:inherit;border:1px solid #ccd2da;border-radius:9px;margin:6px 0 12px}
 #error{color:#b4381d}
 #save,#undo{width:100%;margin-top:14px}
 #undo{font-size:13px;color:var(--muted)}
@@ -213,8 +211,6 @@ td:last-child{flex-wrap:wrap;gap:5px}
 .rules p{margin-top:8px}
 .review-bar{align-items:flex-start}
 #history{overflow-wrap:anywhere;white-space:pre-wrap}
-.back-offer{color:#136e56;font-weight:700;text-underline-offset:3px}
-.request-note{color:#934416;font-size:13px;margin:6px 0;overflow-wrap:anywhere;white-space:pre-wrap}
 #options{border:0;padding:0;margin:16px 0;min-width:0}
 #options legend{font-weight:750}
 #options label{display:flex;align-items:center;gap:12px;border:1px solid #dfe3ea;padding:11px 13px;border-radius:10px;cursor:pointer;margin-top:8px;font-size:13px}

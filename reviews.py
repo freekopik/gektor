@@ -63,9 +63,6 @@ def change_review(db, order, item):
     owner = visitor()
     now = int(time.time())
     item_id = item["id"]
-    choosing = order["choosingReplacements"]
-    if choosing and (not item.get("options") or request.method == "DELETE"):
-        abort(409)
     sku = item["supplierSku"] if item.get("substituted") else None
     if request.method == "PUT":
         body = request.get_json(silent=True)
@@ -77,12 +74,10 @@ def change_review(db, order, item):
         note = note.strip()
         if len(note) > 500 or (choice == "replace" and not note):
             abort(400)
-        if choosing or "sku" in body:
+        if "sku" in body:
             if choice != "approved" or body.get("sku") not in [v["sku"] for v in item.get("options", [])]:
                 abort(409)
             sku = body["sku"]
-            if choosing:
-                note = order["reviews"][item_id]["comment"]
         elif choice == "approved":
             note = ""
 

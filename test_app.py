@@ -84,21 +84,16 @@ class OrderTests(unittest.TestCase):
             self.assertEqual(self.client.put(path.format(1), json=invalid).status_code, 400)
         self.assertEqual(self.order()["reviews"], {})
 
-    def test_offer_collects_multiple_edits_before_selection(self):
+    def test_same_replacement_flow_in_matching_and_offer(self):
         self.order()
-        route = "/api/orders/853933/items/{}/review?state=offer"
-        for i in range(1, 10):
-            self.client.put(route.format(i), json={"decision": "approved"})
-        for i in (1, 5, 7):
-            result = self.client.put(route.format(i), json={"decision": "replace", "comment": "test"})
+        path = "/api/orders/853933/items/1/review?state="
+        for state, sku, total in [("matching", "DEMO-001-A", 13060200), ("offer", "DEMO-001-B", 13300200)]:
+            self.assertEqual(len(self.order(state)["items"][0]["options"]), 3)
+            result = self.client.put(path + state, json={"decision": "approved", "sku": sku})
             self.assertEqual(result.status_code, 200)
-            self.assertFalse(result.get_json()["choosingReplacements"])
-            self.assertTrue(result.get_json()["paymentBlocked"])
-        self.assertEqual(self.client.get("/?state=offer").status_code, 200)
-        self.assertEqual(self.order("offer")["replacementIds"], [1, 5, 7])
-        self.client.put(route.format(5), json={"decision": "approved"})
-        self.assertEqual(self.order("offer")["replacementIds"], [1, 7])
-        self.assertEqual(self.client.get("/?state=paid").status_code, 302)
+            for stage in ("matching", "offer", "paid"):
+                self.assertEqual(self.order(stage)["totalKopecks"], total)
+                self.assertEqual(self.order(stage)["items"][0]["supplierSku"], sku)
 
     def test_direct_replacement_prices(self):
         initial = self.order()
@@ -125,14 +120,8 @@ class OrderTests(unittest.TestCase):
             result = self.client.put(path.format(i), json={"decision": choice, "comment": "test"})
             self.assertEqual(result.status_code, 200)
         order = self.order("offer")
-        self.assertFalse(order["choosingReplacements"])
-        self.assertEqual(order["state"], "offer")
-        view = "?state=matching&view=replacements"
-        order = self.client.get("/api/orders/853933" + view).get_json()
-        self.assertTrue(order["choosingReplacements"])
-        self.assertEqual(order["state"], "matching")
         self.assertEqual(set(order["replacementIds"]), {2, 4})
-        self.assertEqual(self.client.delete(path.format(2) + view).status_code, 409)
+        view = "?state=offer"
         for bad in (None, "DEMO-003-A", "bad"):
             res = self.client.put(path.format(2) + view, json={"decision": "approved", "sku": bad})
             self.assertEqual(res.status_code, 409)
