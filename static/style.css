@@ -200,3 +200,11 @@ td:last-child{flex-wrap:wrap;gap:5px}
 .rules p{margin-top:8px}
 .review-bar{align-items:flex-start}
 #history{overflow-wrap:anywhere;white-space:pre-wrap}
+.request-note{color:#934416;font-size:13px;margin:6px 0;overflow-wrap:anywhere;white-space:pre-wrap}
+#options{border:0;padding:0;margin:16px 0;min-width:0}
+#options legend{font-weight:750}
+#options label{display:flex;align-items:center;gap:12px;border:1px solid #dfe3ea;padding:11px 13px;border-radius:10px;cursor:pointer;margin-top:8px;font-size:13px}
+#options input{accent-color:#136e56}
+#options label:has(:checked){border-color:#136e56;background:#f0faf5;color:#136e56}
+#history{font-size:13px}
+@media(max-width:1060px){.review-bar{flex-wrap:wrap}}

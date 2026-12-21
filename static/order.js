@@ -11,7 +11,7 @@ document.querySelector('select').onchange = event => {
 
 const rows = [...document.querySelectorAll('tbody tr')];
 const filters = [...document.querySelectorAll('[data-filter]')];
-const search = document.querySelector('input');
+const search = document.querySelector('input[type=search]');
 const empty = document.querySelector('#empty');
 function update() {
   const status = filters.find(b => b.getAttribute('aria-pressed') === 'true').dataset.filter;
@@ -26,9 +26,9 @@ filters.forEach(button => button.onclick = () => {
   filters.forEach(b => b.setAttribute('aria-pressed', b === button));
   update();
 });
-search.oninput = update;
+if (search) search.oninput = update;
 empty.querySelector('button').onclick = () => {
   search.value = '';
   filters[0].click();
 };
-window.addEventListener('pageshow', update);
+if (search) window.addEventListener('pageshow', update);

@@ -3,6 +3,7 @@
   const api = '/api/orders/853933';
   const state = '?state=' + encodeURIComponent(document.body.dataset.state);
   const editable = document.body.dataset.payment === 'unpaid';
+  const choosing = document.body.dataset.choosing === '1';
   const buttons = [...document.querySelectorAll('.review-item')];
   const modal = byId('review');
   const form = byId('decision');
@@ -14,6 +15,7 @@
     const response = await fetch(api + path + state, {
       ...options, signal: AbortSignal.timeout(12000)
     });
+    if (response.status === 409) location.replace('/?state=matching');
     if (!response.ok) throw new Error('HTTP ' + response.status);
     return response.json();
   }
@@ -32,9 +34,20 @@
 
   function render(data) {
     reviews = data.reviews;
+    for (const option of document.querySelectorAll('select option')) {
+      if (['paid', 'shipped'].includes(option.value)) option.disabled = data.paymentBlocked;
+    }
+    if (editable) {
+      byId('bill-label').textContent = data.paymentBlocked ? 'Текущий счёт' : 'Скачать счёт';
+      byId('bill-note').textContent = data.paymentBlocked ? 'Оплата недоступна до согласования замен.'
+        : (data.step === 1 ? 'За 9 из 10 позиций. Итог может измениться.' : 'За 9 позиций из предложения.');
+      document.querySelector('.hero p').textContent = data.processingNote;
+    }
     const decisions = Object.values(reviews);
     const count = decisions.filter(r => r.decision === 'approved').length;
-    byId('progress').textContent = !editable
+    byId('progress').textContent = choosing
+      ? 'Выберите аналог или оставьте прежний товар.'
+      : !editable
       ? (decisions.length ? 'После оплаты решения доступны только для просмотра.' : 'До оплаты решений не было.')
       : decisions.length === buttons.length
       ? `Проверка завершена · Подходят — ${count} · На замену — ${decisions.length - count}`
@@ -46,6 +59,7 @@
       button.hidden = !editable && !value;
       button.dataset.choice = value;
       button.textContent = {approved: '✓ Подходит', replace: 'Нужна замена'}[value] || 'Проверить';
+      if (choosing) button.textContent = 'Выбрать замену';
       if (!editable && value) button.textContent = value === 'approved' ? 'Одобрено ранее' : 'Запрашивали замену';
       const name = button.closest('tr').querySelector('.product strong').textContent;
       button.setAttribute('aria-label', button.textContent + ' — ' + name);
@@ -54,6 +68,16 @@
     }
     next.disabled = false;
     next.hidden = !editable && !decisions.length;
+    if (choosing) {
+      next.textContent = 'Выбрать замену →';
+      next.onclick = () => openItem(buttons[0].dataset.id);
+      return;
+    }
+    if (decisions.length === buttons.length && editable && !data.paymentBlocked) {
+      next.textContent = data.state === 'offer' ? 'Показать оплату в демо →' : 'К предложению →';
+      next.onclick = () => location.assign('/?state=' + (data.state === 'offer' ? 'paid' : 'offer'));
+      return;
+    }
     if (!editable) {
       next.textContent = 'Посмотреть решения';
       next.onclick = () => openItem(Object.keys(reviews)[0]);
@@ -72,8 +96,18 @@
     buttons.forEach(b => b.disabled = true);
     try {
       const data = await request();
-      items = data.items.filter(item => item.status === 'matched');
+      if (data.choosingReplacements !== choosing ||
+          (choosing && (data.replacementIds.length !== buttons.length ||
+            buttons.some(b => !data.replacementIds.includes(+b.dataset.id))))) {
+        location.reload();
+        return;
+      }
+      items = data.items.filter(item => item.status === 'matched' && (!choosing || item.options));
       render(data);
+      if (choosing && location.hash === '#continue') {
+        history.replaceState(null, '', location.pathname + location.search);
+        openItem(buttons[0].dataset.id);
+      }
     } catch {
       byId('progress').textContent = 'Не удалось загрузить решения.';
       next.hidden = false;
@@ -102,7 +136,26 @@
     byId('error').textContent = '';
     byId('undo').hidden = !reviews[id];
     updateChoice();
-    if (editable) {
+    if (choosing) {
+      byId('choices').hidden = true;
+      for (const radio of form.elements.choice) radio.disabled = true;
+      comment.disabled = true;
+      byId('reason').hidden = true;
+      byId('undo').hidden = true;
+      byId('history').hidden = false;
+      byId('history').textContent = 'Ваш запрос — ' + reviews[id].comment;
+      const group = byId('options');
+      group.hidden = false;
+      group.querySelectorAll('label').forEach(label => label.remove());
+      for (const option of item.options) {
+        const label = document.createElement('label');
+        const radio = document.createElement('input');
+        Object.assign(radio, {type: 'radio', name: 'sku', value: option.sku, required: true});
+        label.append(radio, option.sku === item.supplierSku ? 'Оставить прежний товар' : option.name);
+        group.append(label);
+      }
+      byId('save').textContent = 'Подтвердить выбор';
+    } else if (editable) {
       byId('save').textContent = nextUnchecked(id) ? 'Сохранить и продолжить →' : 'Сохранить решение';
     } else {
       byId('history').hidden = false;
@@ -121,14 +174,14 @@
     comment.disabled = !comment.required;
     comment.setCustomValidity('');
   }
-  form.onchange = updateChoice;
+  if (!choosing) form.onchange = updateChoice;
   comment.oninput = () => comment.setCustomValidity('');
   byId('dismiss').onclick = () => modal.close();
   modal.oncancel = event => { if (saving) event.preventDefault(); };
 
   async function save(method) {
     if (saving || !editable) return;
-    const decision = form.elements.choice.value;
+    const decision = choosing ? 'approved' : form.elements.choice.value;
     const note = comment.value.trim();
     if (method === 'PUT' && decision === 'replace' && !note) {
       comment.setCustomValidity('Укажите причину замены');
@@ -138,7 +191,8 @@
     const options = {method};
     if (method === 'PUT') {
       options.headers = {'Content-Type': 'application/json'};
-      options.body = JSON.stringify({decision, comment: decision === 'replace' ? note : ''});
+      options.body = JSON.stringify(choosing ? {decision, sku: form.elements.sku.value}
+        : {decision, comment: decision === 'replace' ? note : ''});
     }
     saving = true;
     byId('error').textContent = '';
@@ -147,6 +201,21 @@
     let following;
     try {
       const result = await request('/items/' + current + '/review', options);
+      if (choosing || result.choosingReplacements) {
+        const target = result.choosingReplacements ? 'matching' : 'offer';
+        if (choosing && result.choosingReplacements) {
+          history.replaceState(null, '', '/?state=matching#continue');
+          location.reload();
+        } else {
+          location.replace('/?state=' + target);
+        }
+        return;
+      }
+      if (result.items.some((item, i) => items[i] && item.supplierSku !== items[i].supplierSku) ||
+          result.invoice.url !== document.querySelector('a.download').getAttribute('href')) {
+        location.reload();
+        return;
+      }
       render(result);
       if (method === 'PUT') following = nextUnchecked(current);
       if (!following) modal.close();
