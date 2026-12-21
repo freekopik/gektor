@@ -9,7 +9,8 @@
 <link rel="stylesheet" href="/static/style.css">
 <script src="/static/order.js" defer></script>
 </head>
-<body>
+<body data-state="{{ o.state }}">
+{% set editable = o.paymentStatus == 'unpaid' %}
 <header><div class="wrap flex">
 <div class="brand"><img src="/static/logo.svg" alt="">Пульсар</div>
 <span class="cabinet">Кабинет покупателя</span>
@@ -51,6 +52,12 @@
 {% endfor %}</div>
 <label class="search">{{ icon('search') }}<input type="search" placeholder="Поиск по товарам" aria-label="Поиск по названию или артикулу"></label>
 </div>
+{% if editable %}
+<div class="review-bar flex">
+<div><strong>Проверка предложения</strong> <span id="progress" role="status">Загружаем решения…</span></div>
+<button id="next" disabled>Проверить товары {{ icon('chevron-right') }}</button>
+</div>
+{% endif %}
 <table>
 <thead><tr><th>Товар в заявке / предложение</th><th>Кол-во</th><th>Цена за ед.</th><th>Сумма</th><th>Отгрузка после оплаты</th></tr></thead>
 <tbody>
@@ -64,7 +71,9 @@
 <td data-label="Кол-во">{{ i.quantity }} {{ i.unit }}</td>
 <td data-label="Цена за ед.">{{ i.unitPriceKopecks|rub }}</td>
 <td data-label="Сумма"><strong>{{ i.lineTotalKopecks|rub }}</strong></td>
-<td data-label="Отгрузка после оплаты">{% if i.shippingEta %}<span class="eta">{{ icon('truck') }}{{ i.shippingEta.replace(' после оплаты','').replace('-','–') }}</span>{% else %}{{ 'Уточняем' if i.status=='pending' else '—' }}{% endif %}</td>
+<td data-label="Отгрузка после оплаты">{% if i.shippingEta %}<span class="eta">{{ icon('truck') }}{{ i.shippingEta.replace(' после оплаты','').replace('-','–') }}</span>
+{% if editable %}<button class="review-item" data-id="{{ i.id }}" disabled>Проверить</button>{% endif %}
+{% else %}{{ 'Уточняем' if i.status=='pending' else '—' }}{% endif %}</td>
 </tr>
 {% endfor %}
 </tbody></table>
@@ -74,5 +83,26 @@
 </main>
 <dialog aria-labelledby="details"><div class="flex"><h2 id="details">Реквизиты плательщика</h2><form method="dialog"><button aria-label="Закрыть">{{ icon('x') }}</button></form></div>
 <dl>{% for field, name in [('name','Покупатель'),('inn','ИНН'),('kpp','КПП'),('address','Адрес'),('email','Эл. почта')] %}<dt>{{ name }}</dt><dd>{{ o.payer[field] }}</dd>{% endfor %}</dl><p>{{ o.payer.note }}</p></dialog>
+{% if editable %}
+<dialog id="review" aria-labelledby="review-title">
+<form id="decision">
+<div class="flex"><h2 id="review-title">Проверка товара</h2>
+<button type="button" id="dismiss" aria-label="Закрыть">{{ icon('x') }}</button></div>
+<p id="ordinal"></p>
+<div class="compare"><small>В вашей заявке</small><strong id="requested"></strong>
+<small>Предложение поставщика</small><strong id="offered"></strong><p id="price"></p></div>
+<div class="choices">
+<label><input type="radio" name="choice" value="approved" required> Подходит</label>
+<label><input type="radio" name="choice" value="replace"> Нужна замена</label>
+</div>
+<label id="reason" hidden>Что нужно заменить?
+<textarea maxlength="500" rows="3" placeholder="Например, нужна труба другого производителя"></textarea></label>
+<p class="hint">Решения сохраняются на сервере для этого браузера. В демо поставщик не получает сообщения.</p>
+<p role="alert" id="error"></p>
+<button class="download" id="save">Сохранить решение</button>
+<button type="button" id="undo" hidden>Снять решение</button>
+</form></dialog>
+<script src="/static/reviews.js" defer></script>
+{% endif %}
 </body></html>
 

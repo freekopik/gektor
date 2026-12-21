@@ -158,3 +158,33 @@ ol{margin-top:22px}
 dialog{padding:20px}
 }
 @media(max-width:365px){li{font-size:9px}.bill strong{font-size:11px}.badge{font-size:11px}.eta,td:last-child:before{font-size:10px}}
+.review-bar{padding:14px 27px;gap:10px;border-top:1px solid var(--line);background:#f6faf9}
+#progress{font-size:13px;margin-left:10px;color:var(--muted)}
+#next,.review-item{color:#215d50;background:#e0f2eb;border-radius:9px;font-size:13px;padding:9px 13px;font-weight:750;white-space:nowrap}
+#next{background:#136e56;color:white}
+.review-item{display:block;margin-top:7px;padding:5px 11px;background:#f2f4f8;color:#38455d}
+.review-item[data-choice=approved]{background:#e0f2eb;color:#126748}
+.review-item[data-choice=replace]{background:#fff0de;color:#984609}
+.review-item:hover,#next:hover{box-shadow:inset 0 0 0 1px currentColor}
+#review{width:min(490px,94%);max-height:93dvh;overflow:auto}
+#ordinal,.hint{font-size:12px}
+.compare{display:grid;gap:3px;background:var(--soft);border-radius:13px;padding:16px;margin:16px 0}
+.compare small{color:var(--muted)}
+.compare small:nth-of-type(2){margin-top:11px}
+.compare p{font-size:13px;margin-top:4px}
+.choices{display:flex;gap:9px;margin-bottom:14px}
+.choices label{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;border:1px solid #dfe3ea;padding:11px 0;border-radius:10px;cursor:pointer;font-weight:700}
+.choices input{margin:0;accent-color:#136e56}
+.choices label:has(:checked){border-color:#136e56;background:#f0faf5;color:#136e56}
+#reason{font-size:13px}
+textarea{display:block;resize:vertical;width:100%;padding:10px;font:inherit;border:1px solid #ccd2da;border-radius:9px;margin:6px 0 12px}
+#error{color:#b4381d}
+#save,#undo{width:100%;margin-top:14px}
+#undo{font-size:13px;color:var(--muted)}
+@media(max-width:890px){
+.review-bar{flex-wrap:wrap;padding:16px}
+#progress{display:block;margin:4px 0 0}
+td:last-child{flex-wrap:wrap;gap:5px}
+.review-item{margin:4px 0 0;padding:7px 12px}
+}
+@media(max-width:600px){.review-item,#next{width:100%}.choices label{font-size:12px}}
