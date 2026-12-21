@@ -42,11 +42,10 @@ def variants(item):
 
 def snapshot(reviews, state):
     pending = [key for key, review in reviews.items() if review["decision"] == "replace"]
-    choosing = bool(pending) and len(reviews) == SOURCE["processedCount"]
+    ready = bool(pending) and len(reviews) == SOURCE["processedCount"]
+    choosing = ready and state == "matching" and request.args.get("view") == "replacements"
     if state in ("paid", "shipped") and pending:
         abort(409, description="Сначала согласуйте замены")
-    if choosing and state == "offer":
-        state = "matching"
     if state not in STATES:
         abort(404)
     _, step, payment, title, note = STATES[state]
@@ -80,6 +79,8 @@ def snapshot(reviews, state):
     if choosing and step:
         title = "Выберите замены"
         note = "Остались только товары, для которых вы запросили замену. Цена и срок отгрузки те же. После выбора вернёмся к предложению."
+    elif ready and step:
+        note = "Отметьте все товары, которые хотите заменить, и нажмите «Выбрать замены». До согласования оплата недоступна."
     elif pending and step:
         note = "Завершите проверку всех подобранных товаров. Затем покажем варианты замены. До согласования оплата недоступна."
     elif step == 2 and payment == "unpaid" and len(reviews) == len(matched):
@@ -118,7 +119,7 @@ def conflict(error):
 @app.get("/")
 def index():
     order = current_order()
-    if order["state"] != request.args.get("state", "matching"):
+    if request.args.get("view") == "replacements" and not order["choosingReplacements"]:
         return redirect("/?state=matching")
     return render_template("order.html", o=order, steps=STEPS, states=STATES)
 
@@ -136,6 +137,8 @@ def review(item_id):
         if not item:
             abort(404)
         if order["paymentStatus"] != "unpaid" or item["status"] != "matched":
+            abort(409)
+        if request.args.get("view") == "replacements" and not order["choosingReplacements"]:
             abort(409)
         change_review(db, order, item)
         updated = snapshot(load_reviews(db), order["state"])

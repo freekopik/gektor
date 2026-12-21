@@ -200,6 +200,7 @@ td:last-child{flex-wrap:wrap;gap:5px}
 .rules p{margin-top:8px}
 .review-bar{align-items:flex-start}
 #history{overflow-wrap:anywhere;white-space:pre-wrap}
+.back-offer{color:#136e56;font-weight:700;text-underline-offset:3px}
 .request-note{color:#934416;font-size:13px;margin:6px 0;overflow-wrap:anywhere;white-space:pre-wrap}
 #options{border:0;padding:0;margin:16px 0;min-width:0}
 #options legend{font-weight:750}

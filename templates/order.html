@@ -16,7 +16,7 @@
 <span class="cabinet">Кабинет покупателя</span>
 <label class="demo">{{ icon('sliders-horizontal') }}Демо<span> · Сценарии заявки</span>{{ icon('chevron-down') }}
 <select aria-label="Выбрать демонстрационный сценарий заявки">
-{% for key, data in states.items() %}<option value="{{ key }}" {% if (o.paymentBlocked and key in ('paid','shipped')) or (o.choosingReplacements and key=='offer') %}disabled{% endif %} {{ 'selected' if o.state==key }}>{{ data[0] }}{{ ' · сначала согласуйте замены' if o.paymentBlocked and key in ('paid','shipped') }}</option>{% endfor %}
+{% for key, data in states.items() %}<option value="{{ key }}" {% if (o.paymentBlocked and key in ('paid','shipped')) %}disabled{% endif %} {{ 'selected' if o.state==key }}>{{ data[0] }}{{ ' · сначала согласуйте замены' if o.paymentBlocked and key in ('paid','shipped') }}</option>{% endfor %}
 </select></label>
 <button class="profile" data-open aria-label="Реквизиты покупателя">УП</button>
 </div></header>
@@ -52,7 +52,7 @@
 <button data-filter="{{ key }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ label }} <span>{{ count }}</span></button>
 {% endfor %}</div>
 <label class="search">{{ icon('search') }}<input type="search" placeholder="Поиск по товарам" aria-label="Поиск по названию или артикулу"></label>
-{% else %}<span>Осталось согласовать · {{ o.replacementIds|length }}</span>{% endif %}
+{% else %}<a class="back-offer" href="/?state=offer">← Все товары предложения</a>{% endif %}
 </div>
 {% if o.paymentStatus != 'paid' %}
 <div class="review-bar flex">
@@ -63,7 +63,7 @@
 <p><b>Заявка получена.</b> Пока нет предложения поставщика, проверять нечего.</p>
 <p><b>Подбор и готовое предложение.</b> Нажмите на подобранный товар. Решение и комментарий можно изменить или снять до оплаты. Для позиций без предложения проверка недоступна.</p>
 <p><b>После оплаты и отгрузки.</b> Проверка завершена. В составе заявки видны товары и сроки отгрузки.</p>
-<p>Переключатель демо показывает этапы одной заявки. Ваши решения сохраняются в этом браузере. После проверки всех предложений выберите аналоги для запрошенных замен. До согласования оплата закрыта. В демо варианты учебные, комментарии поставщику не отправляются.</p>
+<p>Переключатель демо показывает этапы одной заявки. Ваши решения сохраняются в этом браузере. Можно отметить несколько товаров подряд. Когда все позиции проверены, нажмите «Выбрать замены». До согласования оплата закрыта. В демо варианты учебные, комментарии поставщику не отправляются.</p>
 </details></div>
 {% if o.invoice %}
 <button id="next" disabled>Проверить товары {{ icon('chevron-right') }}</button>

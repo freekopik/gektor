@@ -84,6 +84,22 @@ class OrderTests(unittest.TestCase):
             self.assertEqual(self.client.put(path.format(1), json=invalid).status_code, 400)
         self.assertEqual(self.order()["reviews"], {})
 
+    def test_offer_collects_multiple_edits_before_selection(self):
+        self.order()
+        route = "/api/orders/853933/items/{}/review?state=offer"
+        for i in range(1, 10):
+            self.client.put(route.format(i), json={"decision": "approved"})
+        for i in (1, 5, 7):
+            result = self.client.put(route.format(i), json={"decision": "replace", "comment": "test"})
+            self.assertEqual(result.status_code, 200)
+            self.assertFalse(result.get_json()["choosingReplacements"])
+            self.assertTrue(result.get_json()["paymentBlocked"])
+        self.assertEqual(self.client.get("/?state=offer").status_code, 200)
+        self.assertEqual(self.order("offer")["replacementIds"], [1, 5, 7])
+        self.client.put(route.format(5), json={"decision": "approved"})
+        self.assertEqual(self.order("offer")["replacementIds"], [1, 7])
+        self.assertEqual(self.client.get("/?state=paid").status_code, 302)
+
     def test_replacement_round(self):
         self.order()
         path = "/api/orders/853933/items/{}/review"
@@ -92,17 +108,21 @@ class OrderTests(unittest.TestCase):
             result = self.client.put(path.format(i), json={"decision": choice, "comment": "test"})
             self.assertEqual(result.status_code, 200)
         order = self.order("offer")
+        self.assertFalse(order["choosingReplacements"])
+        self.assertEqual(order["state"], "offer")
+        view = "?state=matching&view=replacements"
+        order = self.client.get("/api/orders/853933" + view).get_json()
         self.assertTrue(order["choosingReplacements"])
         self.assertEqual(order["state"], "matching")
         self.assertEqual(set(order["replacementIds"]), {2, 4})
-        self.assertEqual(self.client.delete(path.format(2)).status_code, 409)
+        self.assertEqual(self.client.delete(path.format(2) + view).status_code, 409)
         for bad in (None, "DEMO-003-A", "bad"):
-            res = self.client.put(path.format(2), json={"decision": "approved", "sku": bad})
+            res = self.client.put(path.format(2) + view, json={"decision": "approved", "sku": bad})
             self.assertEqual(res.status_code, 409)
-        self.client.put(path.format(2), json={"decision": "approved", "sku": "DEMO-002-A"})
+        self.client.put(path.format(2) + view, json={"decision": "approved", "sku": "DEMO-002-A"})
         self.assertEqual(self.order()["replacementIds"], [4])
         self.assertEqual(self.client.get("/api/orders/853933?state=paid").status_code, 409)
-        self.client.put(path.format(4), json={"decision": "approved", "sku": "DEMO-004"})
+        self.client.put(path.format(4) + view, json={"decision": "approved", "sku": "DEMO-004"})
         paid = self.order("paid")
         self.assertFalse(paid["paymentBlocked"])
         self.assertEqual(paid["items"][1]["supplierSku"], "DEMO-002-A")

@@ -1,8 +1,10 @@
 (() => {
   const byId = id => document.getElementById(id);
   const api = '/api/orders/853933';
-  const state = '?state=' + encodeURIComponent(document.body.dataset.state);
   const choosing = document.body.dataset.choosing === '1';
+  const replacementPage = '/?state=matching&view=replacements';
+  const state = '?state=' + encodeURIComponent(document.body.dataset.state)
+    + (choosing ? '&view=replacements' : '');
   const buttons = [...document.querySelectorAll('.review-item')];
   const modal = byId('review');
   const form = byId('decision');
@@ -34,7 +36,11 @@
   function render(data) {
     reviews = data.reviews;
     for (const option of document.querySelectorAll('select option')) {
-      if (['paid', 'shipped'].includes(option.value)) option.disabled = data.paymentBlocked;
+      if (['paid', 'shipped'].includes(option.value)) {
+        option.disabled = data.paymentBlocked;
+        option.textContent = option.textContent.split(' · ')[0]
+          + (data.paymentBlocked ? ' · сначала согласуйте замены' : '');
+      }
     }
     byId('bill-label').textContent = data.paymentBlocked ? 'Текущий счёт' : 'Скачать счёт';
     byId('bill-note').textContent = data.paymentBlocked ? 'Оплата недоступна до согласования замен.'
@@ -44,6 +50,8 @@
     const count = decisions.filter(r => r.decision === 'approved').length;
     byId('progress').textContent = choosing
       ? 'Выберите аналог или оставьте прежний товар.'
+      : decisions.length === buttons.length && data.paymentBlocked
+      ? `Подходят — ${count} · На замену — ${data.replacementIds.length}`
       : decisions.length === buttons.length
       ? `Проверка завершена · Подходят — ${count} · На замену — ${decisions.length - count}`
       : decisions.length
@@ -65,13 +73,17 @@
       next.onclick = () => openItem(buttons[0].dataset.id);
       return;
     }
-    if (decisions.length === buttons.length && !data.paymentBlocked) {
+    if (decisions.length === buttons.length && data.paymentBlocked) {
+      next.textContent = `Выбрать замены (${data.replacementIds.length}) →`;
+      next.onclick = () => location.assign(replacementPage);
+      return;
+    }
+    if (decisions.length === buttons.length) {
       next.textContent = data.state === 'offer' ? 'Показать оплату в демо →' : 'К предложению →';
       next.onclick = () => location.assign('/?state=' + (data.state === 'offer' ? 'paid' : 'offer'));
       return;
     }
-    next.textContent = decisions.length === buttons.length ? 'Посмотреть решения' :
-      (decisions.length ? 'Продолжить проверку' : 'Проверить товары') + ' →';
+    next.textContent = (decisions.length ? 'Продолжить проверку' : 'Проверить товары') + ' →';
     next.onclick = () => {
       const first = buttons.find(b => !reviews[b.dataset.id]) || buttons[0];
       openItem(first.dataset.id);
@@ -183,14 +195,19 @@
     let following;
     try {
       const result = await request('/items/' + current + '/review', options);
-      if (choosing || result.choosingReplacements) {
-        const target = result.choosingReplacements ? 'matching' : 'offer';
-        if (choosing && result.choosingReplacements) {
-          history.replaceState(null, '', '/?state=matching#continue');
+      if (choosing) {
+        if (result.choosingReplacements) {
+          history.replaceState(null, '', replacementPage + '#continue');
           location.reload();
         } else {
-          location.replace('/?state=' + target);
+          location.replace('/?state=offer');
         }
+        return;
+      }
+      // Only the last previously unchecked line of the initial pass starts selection.
+      if (result.state === 'matching' && !reviews[current] && result.paymentBlocked &&
+          Object.keys(result.reviews).length === buttons.length) {
+        location.assign(replacementPage);
         return;
       }
       if (result.items.some((item, i) => items[i] && item.supplierSku !== items[i].supplierSku) ||
