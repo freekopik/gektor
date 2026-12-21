@@ -30,13 +30,21 @@ STATES = {
 }
 
 
+# Demo prices per unit in whole rubles, keyed by the original order line.
+PRICES = {
+    1: (1890, 2190), 2: (850, 985), 3: (375, 460),
+    4: (420, 495), 5: (910, 1060), 6: (240, 290),
+    7: (170, 215), 8: (4590, 5240), 9: (7990, 9250),
+}
+
+
 def variants(item):
-    # Fictional equivalents with the same price and dispatch terms.
     base = item["supplierSku"]
+    low, high = PRICES[item["id"]]
     return [
-        {"sku": base, "name": item["supplierName"]},
-        {"sku": base + "-A", "name": item["clientName"] + " · АкваЛайн"},
-        {"sku": base + "-B", "name": item["clientName"] + " · НордПласт"},
+        {"sku": base, "name": item["supplierName"], "unitPriceKopecks": item["unitPriceKopecks"]},
+        {"sku": base + "-A", "name": item["clientName"] + " · АкваЛайн", "unitPriceKopecks": low * 100},
+        {"sku": base + "-B", "name": item["clientName"] + " · НордПласт", "unitPriceKopecks": high * 100},
     ]
 
 
@@ -65,31 +73,37 @@ def snapshot(reviews, state):
                 item["status"] = "unavailable"
 
     matched = [i for i in order["items"] if i["status"] == "matched"]
+    original = sum(i["quantity"] * i["unitPriceKopecks"] for i in matched)
+    if matched and (original != SOURCE["totalKopecks"] or any(
+        i["quantity"] * i["unitPriceKopecks"] != i["lineTotalKopecks"] for i in matched
+    )):
+        raise ValueError("Order totals disagree with the source invoice")
     for item in matched:
         options = variants(item)
         review = reviews.get(item["id"], {})
         selected = next((v for v in options if v["sku"] == review.get("sku")), options[0])
         if selected != options[0]:
             item.update(supplierName=selected["name"], supplierSku=selected["sku"], substituted=True)
-        if choosing and item["id"] in pending:
+            item["unitPriceKopecks"] = selected["unitPriceKopecks"]
+            item["lineTotalKopecks"] = item["quantity"] * selected["unitPriceKopecks"]
+        if state == "matching" and (not choosing or item["id"] in pending):
             item["options"] = [v for v in options if v != selected] + [selected]
     if any(item.get("substituted") for item in matched):
         order["invoice"].update(number="DEMO-853933-R", filename="invoice-revised.pdf",
                                 url="/materials/invoice-revised.pdf")
     if choosing and step:
         title = "Выберите замены"
-        note = "Остались только товары, для которых вы запросили замену. Цена и срок отгрузки те же. После выбора вернёмся к предложению."
+        note = "Остались только товары, для которых вы запросили замену. Сравните цены и итог счёта. После выбора вернёмся к предложению."
+    elif pending and state == "matching":
+        note = "Откройте отмеченные позиции и выберите аналоги в карточках. До согласования оплата недоступна."
     elif ready and step:
         note = "Отметьте все товары, которые хотите заменить, и нажмите «Выбрать замены». До согласования оплата недоступна."
     elif pending and step:
         note = "Завершите проверку всех подобранных товаров. Затем покажем варианты замены. До согласования оплата недоступна."
     elif step == 2 and payment == "unpaid" and len(reviews) == len(matched):
         note = "Все 9 предложений согласованы. Тройник DN160/110 не вошёл в счёт. Можно перейти к демонстрации оплаты."
-    total = sum(i["quantity"] * i["unitPriceKopecks"] for i in matched)
-    if matched and (total != SOURCE["totalKopecks"] or any(
-        i["quantity"] * i["unitPriceKopecks"] != i["lineTotalKopecks"] for i in matched
-    )):
-        raise ValueError("Order totals disagree with the invoice")
+    total = sum(i["lineTotalKopecks"] for i in matched)
+    order["priceChangeKopecks"] = total - original
     order.update(state=state, step=step, title=title, processingNote=note,
                  paymentStatus=payment, processedCount=len(matched),
                  totalCount=len(order["items"]), totalKopecks=total if matched else None)

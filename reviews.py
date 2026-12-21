@@ -77,13 +77,12 @@ def change_review(db, order, item):
         note = note.strip()
         if len(note) > 500 or (choice == "replace" and not note):
             abort(400)
-        if choosing:
-            if choice != "approved" or body.get("sku") not in [v["sku"] for v in item["options"]]:
+        if choosing or "sku" in body:
+            if choice != "approved" or body.get("sku") not in [v["sku"] for v in item.get("options", [])]:
                 abort(409)
             sku = body["sku"]
-            note = order["reviews"][item_id]["comment"]
-        elif "sku" in body:
-            abort(409)
+            if choosing:
+                note = order["reviews"][item_id]["comment"]
         elif choice == "approved":
             note = ""
 

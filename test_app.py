@@ -100,6 +100,23 @@ class OrderTests(unittest.TestCase):
         self.assertEqual(self.order("offer")["replacementIds"], [1, 7])
         self.assertEqual(self.client.get("/?state=paid").status_code, 302)
 
+    def test_direct_replacement_prices(self):
+        initial = self.order()
+        for item in initial["items"][:9]:
+            prices = [v["unitPriceKopecks"] for v in item["options"]]
+            self.assertLess(min(prices), item["unitPriceKopecks"])
+            self.assertGreater(max(prices), item["unitPriceKopecks"])
+        path = "/api/orders/853933/items/1/review"
+        for sku, price in [("DEMO-001-A", 189000), ("DEMO-001-B", 219000), ("DEMO-001", 203800)]:
+            result = self.client.put(path, json={"decision": "approved", "sku": sku, "unitPriceKopecks": 1})
+            order = result.get_json()
+            self.assertEqual(order["items"][0]["lineTotalKopecks"], price * 8)
+            self.assertEqual(order["totalKopecks"], 13178600 + (price - 203800) * 8)
+            self.assertEqual(self.order("offer")["totalKopecks"], order["totalKopecks"])
+            self.assertFalse(order["paymentBlocked"])
+        self.assertEqual(self.order()["invoice"]["filename"], "invoice-demo.pdf")
+        self.assertEqual(self.client.put(path, json={"decision":"approved","sku":"DEMO-002-A"}).status_code, 409)
+
     def test_replacement_round(self):
         self.order()
         path = "/api/orders/853933/items/{}/review"
@@ -126,7 +143,7 @@ class OrderTests(unittest.TestCase):
         paid = self.order("paid")
         self.assertFalse(paid["paymentBlocked"])
         self.assertEqual(paid["items"][1]["supplierSku"], "DEMO-002-A")
-        self.assertEqual(paid["totalKopecks"], 13178600)
+        self.assertEqual(paid["totalKopecks"], 13178600 - 32 * 5500)
         url = paid["invoice"]["url"]
         self.assertEqual(url, "/materials/invoice-revised.pdf")
         self.assertEqual(app.test_client().get(url).status_code, 404)
