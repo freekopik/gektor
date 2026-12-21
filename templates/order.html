@@ -87,7 +87,11 @@
 <td data-label="Цена за ед.">{{ i.unitPriceKopecks|rub }}</td>
 <td data-label="Сумма"><strong>{{ i.lineTotalKopecks|rub }}</strong></td>
 <td data-label="Отгрузка после оплаты">{% if i.shippingEta %}<span class="eta">{{ icon('truck') }}{{ i.shippingEta.replace(' после оплаты','').replace('-','–') }}</span>
-{% if editable %}<button class="review-item" aria-haspopup="dialog" aria-label="Проверить товар {{ i.clientName }}" data-id="{{ i.id }}" disabled>Проверить</button>{% endif %}
+{% if editable %}
+{% set decision = o.reviews.get(i.id, {}).get('decision', '') %}
+{% set checked = decision == 'approved' %}
+<button class="review-item" aria-haspopup="dialog" aria-label="{{ 'Проверен' if checked else 'Не проверен' }} — {{ i.clientName }}" data-id="{{ i.id }}" data-choice="{{ decision }}" disabled>{{ 'Проверен' if checked else 'Не проверен' }}</button>
+{% endif %}
 {% else %}{{ 'Уточняем' if i.status=='pending' else '—' }}{% endif %}</td>
 </tr>
 {% endfor %}
@@ -118,7 +122,7 @@
 <p id="history" hidden></p>
 <div id="editing">
 <div class="choices" id="choices">
-<label><input type="radio" name="choice" value="approved" required> Подходит</label>
+<label><input type="radio" name="choice" value="approved" required> Оставить товар</label>
 <label><input type="radio" name="choice" value="replace"> Нужна замена</label>
 </div>
 <fieldset id="options" hidden disabled><legend>Варианты замены</legend></fieldset>

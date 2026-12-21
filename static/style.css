@@ -182,9 +182,9 @@ li:not(:last-child):after{left:9px;top:20px;width:2px;height:8px}
 #progress{font-size:13px;margin-left:10px;color:var(--muted)}
 #next,.review-item{color:#215d50;background:#e0f2eb;border-radius:9px;font-size:13px;padding:9px 13px;font-weight:750;white-space:nowrap}
 #next{background:#136e56;color:white}
-.review-item{display:block;margin-top:7px;padding:5px 11px;background:#f2f4f8;color:#38455d}
+.review-item{display:block;margin-top:7px;padding:5px 11px;background:#fff0dd;color:#a04406}
 .review-item[data-choice=approved]{background:#e0f2eb;color:#126748}
-.review-item[data-choice=replace]{background:#fff0de;color:#984609}
+.review-item[data-choice=approved]::before{content:'✓';margin-right:5px}
 .review-item:hover,#next:hover{box-shadow:inset 0 0 0 1px currentColor}
 #review{width:min(490px,94%);max-height:93dvh;overflow:auto}
 #ordinal,.hint{font-size:12px}

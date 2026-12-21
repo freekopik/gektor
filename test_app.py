@@ -178,6 +178,18 @@ class OrderTests(unittest.TestCase):
         paid = self.client.get("/?state=paid").get_data(as_text=True)
         self.assertIn('aria-current="step"><b>4</b>Оплачен', ''.join(paid.splitlines()))
 
+    def test_review_labels(self):
+        def counts():
+            html = self.client.get("/?state=offer").get_data(as_text=True)
+            return html.count(">Не проверен</button>"), html.count(">Проверен</button>")
+
+        self.assertEqual(counts(), (9, 0))
+        path = "/api/orders/853933/items/1/review"
+        self.client.put(path, json={"decision": "approved"})
+        self.assertEqual(counts(), (8, 1))
+        self.client.delete(path)
+        self.assertEqual(counts(), (9, 0))
+
     def test_paid_orders_hide_review_controls(self):
         self.client.get("/")
         self.client.put("/api/orders/853933/items/1/review", json={"decision": "approved"})

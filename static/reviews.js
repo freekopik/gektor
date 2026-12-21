@@ -84,17 +84,12 @@
     document.querySelector('.hero p').textContent = data.processingNote;
     const decisions = Object.values(reviews);
     const count = decisions.filter(r => r.decision === 'approved').length;
-    byId('progress').textContent = decisions.length === buttons.length && data.replacementIds.length
-      ? `Подходят — ${count} · На замену — ${data.replacementIds.length}`
-      : decisions.length === buttons.length
-      ? `Проверка завершена · Подходят — ${count} · На замену — ${decisions.length - count}`
-      : decisions.length
-      ? `Подходят — ${count} · На замену — ${decisions.length - count} · Осталось — ${buttons.length - decisions.length}`
-      : `Проверьте подобранные товары и укажите, где нужна замена.`;
+    byId('progress').textContent = `Проверено ${count} из ${buttons.length}` +
+      (data.replacementIds.length ? ` · Нужна замена — ${data.replacementIds.length}` : '');
     for (const button of buttons) {
       const value = reviews[button.dataset.id]?.decision || '';
       button.dataset.choice = value;
-      button.textContent = {approved: '✓ Подходит', replace: 'Нужна замена'}[value] || 'Проверить';
+      button.textContent = value === 'approved' ? 'Проверен' : 'Не проверен';
       const row = button.closest('tr');
       const item = items.find(i => String(i.id) === button.dataset.id);
       row.querySelector('.supplier span').textContent = item.supplierName;
