@@ -133,6 +133,15 @@ class OrderTests(unittest.TestCase):
         with self.client.get(url) as pdf:
             self.assertTrue(pdf.data.startswith(b"%PDF"))
 
+    def test_progress_steps(self):
+        for index, state in enumerate(("received", "matching", "offer", "paid", "shipped")):
+            self.assertEqual(self.order(state)["step"], index)
+            html = self.client.get("/?state=" + state).get_data(as_text=True)
+            self.assertEqual(html.count('aria-current="step"'), 1)
+            self.assertEqual(html.count('<li class="done"'), 5 if state == "shipped" else index)
+        paid = self.client.get("/?state=paid").get_data(as_text=True)
+        self.assertIn('aria-current="step"><b>4</b>Оплачен', ''.join(paid.splitlines()))
+
     def test_paid_orders_hide_review_controls(self):
         self.client.get("/")
         self.client.put("/api/orders/853933/items/1/review", json={"decision": "approved"})

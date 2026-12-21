@@ -29,9 +29,9 @@
 <p>{{ o.processingNote }}</p></div><img src="/static/parcel.svg" alt=""></div>
 <ol aria-label="Этапы обработки">
 {% for label in steps %}
-{% set done=loop.index0 < o.step or o.step==3 %}
+{% set done=loop.index0 < o.step or o.step==steps|length - 1 %}
 <li class="{{ 'done' if done else 'now' if loop.index0==o.step }}" {% if loop.index0==o.step %}aria-current="step"{% endif %}>
-<b>{% if done %}{{ icon('check') }}{% else %}{{ loop.index }}{% endif %}</b>{{ label }}</li>
+<b>{% if done %}{{ icon('check') }}{% else %}{{ loop.index }}{% endif %}</b>{% if label == 'Подбор товаров' %}Подбор<span class="step-extra"> товаров</span>{% else %}{{ label }}{% endif %}</li>
 {% endfor %}</ol>
 </article>
 <article class="panel bill">

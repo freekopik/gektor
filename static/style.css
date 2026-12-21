@@ -143,9 +143,12 @@ h1{font-size:26px}
 .hero h2,h2{font-size:19px}
 .hero h2{max-width:75%;min-height:46px;display:flex;align-items:center;line-height:1.2}
 .hero p{font-size:13px}
-li{font-size:11px;max-width:27%}
+li{font-size:11px;flex:0 0 auto}
+.step-extra{display:none}
+ol{gap:6px}
+li:not(:last-child){flex:1 0 auto}
 li b{height:24px;width:24px}
-li:not(:last-child):after{top:11px;left:32px;right:8px}
+li:not(:last-child):after{top:11px;left:30px;right:0}
 ol{margin-top:22px}
 .money{font-size:30px;margin-top:6px}
 .download{margin-top:14px}
@@ -164,7 +167,17 @@ ol{margin-top:22px}
 .bill strong{font-size:13px}
 dialog{padding:20px}
 }
-@media(max-width:365px){li{font-size:9px}.bill strong{font-size:11px}.badge{font-size:11px}.eta,td:last-child:before{font-size:10px}}
+@media(max-width:405px){li{font-size:10px}}
+@media(max-width:375px){
+ol{flex-direction:column;gap:8px;margin-top:14px}
+li{display:flex;gap:7px;align-items:center;font-size:12px}
+li b{width:20px;height:20px;margin:0;font-size:11px}
+li b .ico{width:14px}
+li:not(:last-child):after{left:9px;top:20px;width:2px;height:8px}
+.step-extra{display:none}
+.now b{box-shadow:0 0 0 3px #fff0e9}
+}
+@media(max-width:365px){.bill strong{font-size:11px}.badge{font-size:11px}.eta,td:last-child:before{font-size:10px}}
 .review-bar{padding:14px 27px;gap:10px;border-top:1px solid var(--line);background:#f6faf9}
 #progress{font-size:13px;margin-left:10px;color:var(--muted)}
 #next,.review-item{color:#215d50;background:#e0f2eb;border-radius:9px;font-size:13px;padding:9px 13px;font-weight:750;white-space:nowrap}
