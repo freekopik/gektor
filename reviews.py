@@ -43,6 +43,11 @@ def database(write=False):
             db.execute("BEGIN IMMEDIATE")
             if not has_sku(db):
                 db.execute("ALTER TABLE reviews ADD COLUMN sku TEXT")
+        db.execute("""CREATE TABLE IF NOT EXISTS approvals (
+            visitor TEXT PRIMARY KEY, version TEXT NOT NULL, updated INTEGER NOT NULL
+        )""")
+        if not db.in_transaction:
+            db.execute("BEGIN")
         yield db
 
 
@@ -87,3 +92,25 @@ def change_review(db, order, item):
         db.execute("INSERT INTO reviews (visitor, scenario, item, decision, comment, updated, sku) "
                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
                    (owner, order["state"], item_id, choice, note, now, sku))
+
+
+def approved_version(db):
+    row = db.execute("SELECT version FROM approvals WHERE visitor=? AND updated>?",
+                     (visitor(), int(time.time()) - TTL)).fetchone()
+    return row[0] if row else None
+
+
+def approve_offer(db, order):
+    owner, now = visitor(), int(time.time())
+    db.execute("DELETE FROM approvals WHERE updated<=?", (now - TTL,))
+    db.execute("INSERT OR REPLACE INTO approvals VALUES (?, ?, ?)",
+               (owner, order["offerVersion"], now))
+    # Approval applies to every priced line, including those not reviewed individually.
+    for item in order["items"]:
+        if item["status"] == "matched" and item["id"] not in order["reviews"]:
+            db.execute("INSERT OR REPLACE INTO reviews VALUES (?, 'offer', ?, 'approved', '', ?, NULL)",
+                       (owner, item["id"], now))
+
+
+def revoke_approval(db):
+    db.execute("DELETE FROM approvals WHERE visitor=?", (visitor(),))

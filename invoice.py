@@ -12,7 +12,9 @@ pdfmetrics.registerFont(TTFont("Manrope", str(Path(__file__).parent / "data/Manr
 def make_invoice(order):
     output = BytesIO()
     page = Canvas(output, pagesize=(595, 842))
-    page.setTitle("Учебный счёт " + order["invoice"]["number"])
+    preview = order["invoice"].get("preliminary")
+    title = ("Предварительный счёт " if preview else "Учебный счёт ") + order["invoice"]["number"]
+    page.setTitle(title)
 
     def text(x, y, value, size=10, color="#1e3048", right=False):
         page.setFont("Manrope", size)
@@ -22,8 +24,8 @@ def make_invoice(order):
     def amount(n):
         return f"{n // 100:,}".replace(",", " ") + f",{n % 100:02}"
 
-    text(38, 783, "Учебный счёт " + order["invoice"]["number"], 21)
-    text(38, 752, "Обновлённое предложение по заявке " + order["number"], 13)
+    text(38, 783, title, 20)
+    text(38, 752, ("Подбор товаров по заявке " if preview else "Обновлённое предложение по заявке ") + order["number"], 13)
     text(38, 722, "Вымышленные данные. Не предназначено для оплаты.", 11, "#ae421e")
     text(38, 679, "Поставщик    ООО Учебный поставщик")
     text(38, 660, "Покупатель    " + order["payer"]["name"])
@@ -46,8 +48,9 @@ def make_invoice(order):
         text(557, y, amount(item["lineTotalKopecks"]), 9, right=True)
         y -= 42
     text(557, y - 11, "Итого    " + amount(order["totalKopecks"]) + " руб.", 16, right=True)
-    text(38, 121, "Включены 9 позиций. Тройник DN160/110 в счёт не входит.")
-    text(38, 99, "Сумма пересчитана по ценам выбранных товаров. Отдельное начисление НДС не предусмотрено.", 9)
+    text(38, 121, "Тройник DN160/110 ещё в подборе. Сумма за 9 позиций может измениться." if preview
+         else "Включены 9 позиций. Тройник DN160/110 в счёт не входит.")
+    text(38, 99, "Сумма указана по ценам выбранных товаров. Отдельное начисление НДС не предусмотрено.", 9)
     page.save()
     output.seek(0)
     return output

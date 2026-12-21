@@ -18,6 +18,32 @@ class OrderTests(unittest.TestCase):
     def order(self, state="matching"):
         return self.client.get("/api/orders/853933", query_string={"state": state}).get_json()
 
+    def approve(self):
+        version = self.order("offer")["offerVersion"]
+        response = self.client.put("/api/orders/853933/approval?state=offer", json={"version": version})
+        self.assertTrue(response.get_json()["offerApproved"])
+
+    def test_approval_gate(self):
+        before = self.order("offer")
+        endpoint = "/api/orders/853933/approval"
+        payload = {"version": before["offerVersion"]}
+        self.assertEqual(self.client.put(endpoint + "?state=matching", json=payload).status_code, 409)
+        for stage in ("paid", "shipped"):
+            self.assertEqual(self.client.get("/api/orders/853933?state=" + stage).status_code, 409)
+            self.assertEqual(self.client.get("/?state=" + stage).location, "/?state=offer")
+        self.approve()
+        self.assertEqual(len(self.order("offer")["reviews"]), 9)
+        self.assertFalse(self.order("offer")["paymentBlocked"])
+        self.assertTrue(self.order()["paymentBlocked"])
+        self.assertEqual(app.test_client().get("/?state=paid").status_code, 302)
+        self.client.put("/api/orders/853933/items/1/review?state=offer",
+                        json={"decision": "approved", "sku": "DEMO-001-A"})
+        self.assertFalse(self.order("offer")["offerApproved"])
+        self.assertEqual(self.client.put(endpoint + "?state=offer", json=payload).status_code, 409)
+        self.assertEqual(self.client.get("/?state=paid").status_code, 302)
+        self.approve()
+        self.assertEqual(self.order("paid")["totalKopecks"], 13060200)
+
     def test_default(self):
         order = self.order()
         self.assertEqual((order["processedCount"], order["totalCount"]), (9, 10))
@@ -33,6 +59,7 @@ class OrderTests(unittest.TestCase):
         self.assertEqual(rub(0), "0\xa0₽")
 
     def test_snapshots(self):
+        self.approve()
         for state in STATES:
             self.assertEqual(self.client.get("/?state=" + state).status_code, 200)
         self.assertEqual(self.client.get("/?state=unknown").status_code, 404)
@@ -56,7 +83,7 @@ class OrderTests(unittest.TestCase):
         self.assertEqual(self.order("offer")["reviews"]["1"], replacement)
         for state in ("paid", "shipped"):
             self.assertEqual(self.client.get("/api/orders/853933?state=" + state).status_code, 409)
-            self.assertEqual(self.client.get("/?state=" + state).location, "/?state=matching")
+            self.assertEqual(self.client.get("/?state=" + state).location, "/?state=offer")
         self.assertEqual(self.order("received")["reviews"], {})
         self.assertEqual(self.client.delete(path + "?state=paid").status_code, 409)
         other = app.test_client()
@@ -91,6 +118,7 @@ class OrderTests(unittest.TestCase):
             self.assertEqual(len(self.order(state)["items"][0]["options"]), 3)
             result = self.client.put(path + state, json={"decision": "approved", "sku": sku})
             self.assertEqual(result.status_code, 200)
+            self.approve()
             for stage in ("matching", "offer", "paid"):
                 self.assertEqual(self.order(stage)["totalKopecks"], total)
                 self.assertEqual(self.order(stage)["items"][0]["supplierSku"], sku)
@@ -108,8 +136,8 @@ class OrderTests(unittest.TestCase):
             self.assertEqual(order["items"][0]["lineTotalKopecks"], price * 8)
             self.assertEqual(order["totalKopecks"], 13178600 + (price - 203800) * 8)
             self.assertEqual(self.order("offer")["totalKopecks"], order["totalKopecks"])
-            self.assertFalse(order["paymentBlocked"])
-        self.assertEqual(self.order()["invoice"]["filename"], "invoice-demo.pdf")
+            self.assertTrue(order["paymentBlocked"])
+        self.assertEqual(self.order()["invoice"]["filename"], "invoice-preview.pdf")
         self.assertEqual(self.client.put(path, json={"decision":"approved","sku":"DEMO-002-A"}).status_code, 409)
 
     def test_replacement_round(self):
@@ -129,6 +157,7 @@ class OrderTests(unittest.TestCase):
         self.assertEqual(self.order()["replacementIds"], [4])
         self.assertEqual(self.client.get("/api/orders/853933?state=paid").status_code, 409)
         self.client.put(path.format(4) + view, json={"decision": "approved", "sku": "DEMO-004"})
+        self.approve()
         paid = self.order("paid")
         self.assertFalse(paid["paymentBlocked"])
         self.assertEqual(paid["items"][1]["supplierSku"], "DEMO-002-A")
@@ -140,6 +169,7 @@ class OrderTests(unittest.TestCase):
             self.assertTrue(pdf.data.startswith(b"%PDF"))
 
     def test_progress_steps(self):
+        self.approve()
         for index, state in enumerate(("received", "matching", "offer", "paid", "shipped")):
             self.assertEqual(self.order(state)["step"], index)
             html = self.client.get("/?state=" + state).get_data(as_text=True)
@@ -151,6 +181,7 @@ class OrderTests(unittest.TestCase):
     def test_paid_orders_hide_review_controls(self):
         self.client.get("/")
         self.client.put("/api/orders/853933/items/1/review", json={"decision": "approved"})
+        self.approve()
         for state in ("paid", "shipped"):
             html = self.client.get("/?state=" + state).get_data(as_text=True)
             for token in ("review-item", "review-bar", "reviews.js", 'id="review"'):
@@ -161,7 +192,10 @@ class OrderTests(unittest.TestCase):
         self.assertEqual(self.order()["reviews"]["1"]["decision"], "approved")
 
     def test_invoice(self):
-        with self.client.get(self.order()["invoice"]["url"]) as response:
+        with self.client.get(self.order()["invoice"]["url"]) as preview:
+            self.assertTrue(preview.data.startswith(b"%PDF"))
+            self.assertIn("invoice-preview.pdf", preview.headers["Content-Disposition"])
+        with self.client.get(self.order("offer")["invoice"]["url"]) as response:
             self.assertEqual(response.mimetype, "application/pdf")
             self.assertIn("attachment", response.headers["Content-Disposition"])
             self.assertEqual(response.data, (DATA / "invoice-demo.pdf").read_bytes())
