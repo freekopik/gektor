@@ -195,3 +195,8 @@ td:last-child{flex-wrap:wrap;gap:5px}
 .review-item{margin:4px 0 0;padding:7px 12px}
 }
 @media(max-width:600px){.review-item,#next{width:100%}.choices label{font-size:12px}}
+.rules{margin-top:5px;font-size:13px;max-width:680px}
+.rules summary{color:#176653;cursor:pointer;font-weight:650}
+.rules p{margin-top:8px}
+.review-bar{align-items:flex-start}
+#history{overflow-wrap:anywhere;white-space:pre-wrap}
