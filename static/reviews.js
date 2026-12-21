@@ -17,6 +17,18 @@
     return response.json();
   }
 
+  // Preserve native keyboard activation and text selection inside the table.
+  for (const button of buttons) {
+    const row = button.closest('tr');
+    row.addEventListener('click', event => {
+      if (button.disabled || event.target.closest('button, a, input')) return;
+      const selection = window.getSelection();
+      if (selection && !selection.isCollapsed && row.contains(selection.anchorNode)) return;
+      button.focus({preventScroll: true});
+      button.click();
+    });
+  }
+
   function render(data) {
     reviews = data.reviews;
     const decisions = Object.values(reviews);
@@ -28,6 +40,8 @@
       const value = reviews[button.dataset.id]?.decision || '';
       button.dataset.choice = value;
       button.textContent = {approved: '✓ Подходит', replace: 'Нужна замена'}[value] || 'Проверить';
+      const name = button.closest('tr').querySelector('.product strong').textContent;
+      button.setAttribute('aria-label', button.textContent + ' — ' + name);
       button.disabled = false;
       button.onclick = () => openItem(button.dataset.id);
     }

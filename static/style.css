@@ -73,7 +73,14 @@ th:first-child,td:first-child{padding-left:27px;width:49%}
 td:not(:first-child),th:not(:first-child){white-space:nowrap}
 td:nth-child(3),th:nth-child(3),td:nth-child(4),th:nth-child(4){text-align:right}
 td:last-child,th:last-child{padding-left:4%;padding-right:22px}
-tbody tr:hover{background:#fcfcfd}
+tbody tr:has(.review-item:enabled){cursor:pointer}
+tbody tr:has(.review-item:focus-visible){background:#f1f9f6}
+@media(hover:hover){
+  tbody tr:has(.review-item:enabled):hover{background:#f5faf8}
+  tbody tr:hover .review-item:enabled{box-shadow:inset 0 0 0 1px currentColor}
+}
+tbody tr:has(.review-item:enabled):active{background:#e8f5ef}
+.unavailable{color:#4c5666;font-weight:700}
 tbody tr:last-child td{border-bottom:none}
 .product,.supplier{display:flex;gap:16px;align-items:center}
 .product strong{font-weight:740;font-size:15px}
