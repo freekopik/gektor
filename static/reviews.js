@@ -2,7 +2,6 @@
   const byId = id => document.getElementById(id);
   const api = '/api/orders/853933';
   const state = '?state=' + encodeURIComponent(document.body.dataset.state);
-  const editable = document.body.dataset.payment === 'unpaid';
   const choosing = document.body.dataset.choosing === '1';
   const buttons = [...document.querySelectorAll('.review-item')];
   const modal = byId('review');
@@ -37,18 +36,14 @@
     for (const option of document.querySelectorAll('select option')) {
       if (['paid', 'shipped'].includes(option.value)) option.disabled = data.paymentBlocked;
     }
-    if (editable) {
-      byId('bill-label').textContent = data.paymentBlocked ? 'Текущий счёт' : 'Скачать счёт';
-      byId('bill-note').textContent = data.paymentBlocked ? 'Оплата недоступна до согласования замен.'
-        : (data.step === 1 ? 'За 9 из 10 позиций. Итог может измениться.' : 'За 9 позиций из предложения.');
-      document.querySelector('.hero p').textContent = data.processingNote;
-    }
+    byId('bill-label').textContent = data.paymentBlocked ? 'Текущий счёт' : 'Скачать счёт';
+    byId('bill-note').textContent = data.paymentBlocked ? 'Оплата недоступна до согласования замен.'
+      : (data.step === 1 ? 'За 9 из 10 позиций. Итог может измениться.' : 'За 9 позиций из предложения.');
+    document.querySelector('.hero p').textContent = data.processingNote;
     const decisions = Object.values(reviews);
     const count = decisions.filter(r => r.decision === 'approved').length;
     byId('progress').textContent = choosing
       ? 'Выберите аналог или оставьте прежний товар.'
-      : !editable
-      ? (decisions.length ? 'После оплаты решения доступны только для просмотра.' : 'До оплаты решений не было.')
       : decisions.length === buttons.length
       ? `Проверка завершена · Подходят — ${count} · На замену — ${decisions.length - count}`
       : decisions.length
@@ -56,31 +51,23 @@
       : `Проверьте подобранные товары и укажите, где нужна замена.`;
     for (const button of buttons) {
       const value = reviews[button.dataset.id]?.decision || '';
-      button.hidden = !editable && !value;
       button.dataset.choice = value;
       button.textContent = {approved: '✓ Подходит', replace: 'Нужна замена'}[value] || 'Проверить';
       if (choosing) button.textContent = 'Выбрать замену';
-      if (!editable && value) button.textContent = value === 'approved' ? 'Одобрено ранее' : 'Запрашивали замену';
       const name = button.closest('tr').querySelector('.product strong').textContent;
       button.setAttribute('aria-label', button.textContent + ' — ' + name);
-      button.disabled = button.hidden;
+      button.disabled = false;
       button.onclick = () => openItem(button.dataset.id);
     }
     next.disabled = false;
-    next.hidden = !editable && !decisions.length;
     if (choosing) {
       next.textContent = 'Выбрать замену →';
       next.onclick = () => openItem(buttons[0].dataset.id);
       return;
     }
-    if (decisions.length === buttons.length && editable && !data.paymentBlocked) {
+    if (decisions.length === buttons.length && !data.paymentBlocked) {
       next.textContent = data.state === 'offer' ? 'Показать оплату в демо →' : 'К предложению →';
       next.onclick = () => location.assign('/?state=' + (data.state === 'offer' ? 'paid' : 'offer'));
-      return;
-    }
-    if (!editable) {
-      next.textContent = 'Посмотреть решения';
-      next.onclick = () => openItem(Object.keys(reviews)[0]);
       return;
     }
     next.textContent = decisions.length === buttons.length ? 'Посмотреть решения' :
@@ -155,13 +142,8 @@
         group.append(label);
       }
       byId('save').textContent = 'Подтвердить выбор';
-    } else if (editable) {
-      byId('save').textContent = nextUnchecked(id) ? 'Сохранить и продолжить →' : 'Сохранить решение';
     } else {
-      byId('history').hidden = false;
-      byId('history').textContent = reviews[id].decision === 'approved'
-        ? 'До оплаты вы отметили «Подходит».'
-        : 'До оплаты вы запросили замену. Комментарий — ' + reviews[id].comment;
+      byId('save').textContent = nextUnchecked(id) ? 'Сохранить и продолжить →' : 'Сохранить решение';
     }
     if (!modal.open) modal.showModal();
     else byId('dismiss').focus({preventScroll: true});
@@ -180,7 +162,7 @@
   modal.oncancel = event => { if (saving) event.preventDefault(); };
 
   async function save(method) {
-    if (saving || !editable) return;
+    if (saving) return;
     const decision = choosing ? 'approved' : form.elements.choice.value;
     const note = comment.value.trim();
     if (method === 'PUT' && decision === 'replace' && !note) {

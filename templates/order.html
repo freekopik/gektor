@@ -54,20 +54,22 @@
 <label class="search">{{ icon('search') }}<input type="search" placeholder="Поиск по товарам" aria-label="Поиск по названию или артикулу"></label>
 {% else %}<span>Осталось согласовать · {{ o.replacementIds|length }}</span>{% endif %}
 </div>
+{% if o.paymentStatus != 'paid' %}
 <div class="review-bar flex">
-<div><strong>{{ 'Проверка предложения' if editable else 'История проверки' if o.invoice else 'Проверка пока недоступна' }}</strong>
+<div><strong>{{ 'Проверка предложения' if editable else 'Проверка пока недоступна' }}</strong>
 <span id="progress" role="status">{{ 'Загружаем решения…' if o.invoice else 'Сначала поставщик подберёт товары.' }}</span>
 <details class="rules">
 <summary>Когда можно проверить товар?</summary>
 <p><b>Заявка получена.</b> Пока нет предложения поставщика, проверять нечего.</p>
 <p><b>Подбор и готовое предложение.</b> Нажмите на подобранный товар. Решение и комментарий можно изменить или снять до оплаты. Для позиций без предложения проверка недоступна.</p>
-<p><b>После оплаты и отгрузки.</b> Сохранённые решения можно только посмотреть.</p>
+<p><b>После оплаты и отгрузки.</b> Проверка завершена. В составе заявки видны товары и сроки отгрузки.</p>
 <p>Переключатель демо показывает этапы одной заявки. Ваши решения сохраняются в этом браузере. После проверки всех предложений выберите аналоги для запрошенных замен. До согласования оплата закрыта. В демо варианты учебные, комментарии поставщику не отправляются.</p>
 </details></div>
 {% if o.invoice %}
 <button id="next" disabled>Проверить товары {{ icon('chevron-right') }}</button>
 {% endif %}
 </div>
+{% endif %}
 <table>
 <thead><tr><th>Товар в заявке / предложение</th><th>Кол-во</th><th>Цена за ед.</th><th>Сумма</th><th>Отгрузка после оплаты</th></tr></thead>
 <tbody>
@@ -83,7 +85,7 @@
 <td data-label="Цена за ед.">{{ i.unitPriceKopecks|rub }}</td>
 <td data-label="Сумма"><strong>{{ i.lineTotalKopecks|rub }}</strong></td>
 <td data-label="Отгрузка после оплаты">{% if i.shippingEta %}<span class="eta">{{ icon('truck') }}{{ i.shippingEta.replace(' после оплаты','').replace('-','–') }}</span>
-<button class="review-item" aria-haspopup="dialog" aria-label="Проверить товар {{ i.clientName }}" data-id="{{ i.id }}" disabled>{{ "Проверить" if editable else "История" }}</button>
+{% if editable %}<button class="review-item" aria-haspopup="dialog" aria-label="Проверить товар {{ i.clientName }}" data-id="{{ i.id }}" disabled>Проверить</button>{% endif %}
 {% else %}{{ 'Уточняем' if i.status=='pending' else '—' }}{% endif %}</td>
 </tr>
 {% endfor %}
@@ -94,16 +96,16 @@
 </main>
 <dialog aria-labelledby="details"><div class="flex"><h2 id="details">Реквизиты плательщика</h2><form method="dialog"><button aria-label="Закрыть">{{ icon('x') }}</button></form></div>
 <dl>{% for field, name in [('name','Покупатель'),('inn','ИНН'),('kpp','КПП'),('address','Адрес'),('email','Эл. почта')] %}<dt>{{ name }}</dt><dd>{{ o.payer[field] }}</dd>{% endfor %}</dl><p>{{ o.payer.note }}</p></dialog>
-{% if o.invoice %}
+{% if editable %}
 <dialog id="review" aria-labelledby="review-title">
 <form id="decision">
-<div class="flex"><h2 id="review-title">{{ "Выберите товар" if o.choosingReplacements else "Проверка товара" if editable else "История проверки" }}</h2>
+<div class="flex"><h2 id="review-title">{{ "Выберите товар" if o.choosingReplacements else "Проверка товара" }}</h2>
 <button type="button" id="dismiss" aria-label="Закрыть">{{ icon('x') }}</button></div>
 <p role="status" id="ordinal"></p>
 <div class="compare"><small>В вашей заявке</small><strong id="requested"></strong>
 <small>{{ "Прежний товар" if o.choosingReplacements else "Предложение поставщика" }}</small><strong id="offered"></strong><p id="price"></p></div>
 <p id="history" hidden></p>
-<div id="editing" {{ 'hidden' if not editable }}>
+<div id="editing">
 <fieldset id="options" hidden><legend>Варианты по той же цене</legend></fieldset>
 <div class="choices" id="choices">
 <label><input type="radio" name="choice" value="approved" required> Подходит</label>

@@ -113,6 +113,18 @@ class OrderTests(unittest.TestCase):
         with self.client.get(url) as pdf:
             self.assertTrue(pdf.data.startswith(b"%PDF"))
 
+    def test_paid_orders_hide_review_controls(self):
+        self.client.get("/")
+        self.client.put("/api/orders/853933/items/1/review", json={"decision": "approved"})
+        for state in ("paid", "shipped"):
+            html = self.client.get("/?state=" + state).get_data(as_text=True)
+            for token in ("review-item", "review-bar", "reviews.js", 'id="review"'):
+                self.assertNotIn(token, html)
+            self.assertIn('class="eta"', html)
+            self.assertIn("invoice-demo.pdf", html)
+        self.assertIn("review-item", self.client.get("/?state=offer").get_data(as_text=True))
+        self.assertEqual(self.order()["reviews"]["1"]["decision"], "approved")
+
     def test_invoice(self):
         with self.client.get(self.order()["invoice"]["url"]) as response:
             self.assertEqual(response.mimetype, "application/pdf")
