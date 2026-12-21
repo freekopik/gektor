@@ -1,11 +1,15 @@
-"""Read-only order service. Each demo URL represents an independent snapshot."""
+"""Buyer order service. Each demo URL represents an independent snapshot."""
 from copy import deepcopy
 import json
 from pathlib import Path
 
 from flask import Flask, abort, jsonify, render_template, request, send_from_directory
 
+from reviews import change_review, load_reviews, private_response, visitor
+
 app = Flask(__name__)
+app.config.update(DATABASE=Path(app.instance_path) / "reviews.sqlite3", MAX_CONTENT_LENGTH=8192)
+Path(app.instance_path).mkdir(exist_ok=True)
 DATA = Path(__file__).parent / "data"
 SOURCE = json.loads((DATA / "order.json").read_text(encoding="utf-8"))
 
@@ -65,12 +69,27 @@ def rub(value):
 
 @app.get("/")
 def index():
+    visitor()
     return render_template("order.html", o=snapshot(), steps=STEPS, states=STATES)
 
 
 @app.get("/api/orders/853933")
 def api():
-    return jsonify(snapshot())
+    order = snapshot()
+    order["reviews"] = load_reviews(order["state"])
+    return jsonify(order)
+
+
+@app.route("/api/orders/853933/items/<int:item_id>/review", methods=["PUT", "DELETE"])
+def review(item_id):
+    order = snapshot()
+    item = next((i for i in order["items"] if i["id"] == item_id), None)
+    if not item:
+        abort(404)
+    if order["paymentStatus"] != "unpaid" or item["status"] != "matched":
+        abort(409)
+    change_review(order["state"], item_id)
+    return jsonify(reviews=load_reviews(order["state"]))
 
 
 @app.get("/materials/invoice-demo.pdf")
@@ -84,4 +103,6 @@ def headers(response):
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
     )
+    if request.endpoint in ("index", "api", "review"):
+        return private_response(response)
     return response

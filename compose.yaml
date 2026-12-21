@@ -4,3 +4,7 @@ services:
     ports:
       - "127.0.0.1:8539:8000"
     restart: unless-stopped
+    volumes:
+      - reviews:/app/instance
+volumes:
+  reviews:
