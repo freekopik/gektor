@@ -3,9 +3,10 @@ from copy import deepcopy
 import json
 from pathlib import Path
 
-from flask import Flask, abort, jsonify, render_template, request, send_from_directory
+from flask import Flask, abort, jsonify, render_template, request, send_from_directory, send_file, redirect
 
-from reviews import change_review, load_reviews, private_response, visitor
+from reviews import change_review, database, load_reviews, private_response
+from invoice import make_invoice
 
 app = Flask(__name__)
 app.config.update(DATABASE=Path(app.instance_path) / "reviews.sqlite3", MAX_CONTENT_LENGTH=8192)
@@ -29,12 +30,29 @@ STATES = {
 }
 
 
-def snapshot():
-    state = request.args.get("state", "matching")
+def variants(item):
+    # Fictional equivalents with the same price and dispatch terms.
+    base = item["supplierSku"]
+    return [
+        {"sku": base, "name": item["supplierName"]},
+        {"sku": base + "-A", "name": item["clientName"] + " · АкваЛайн"},
+        {"sku": base + "-B", "name": item["clientName"] + " · НордПласт"},
+    ]
+
+
+def snapshot(reviews, state):
+    pending = [key for key, review in reviews.items() if review["decision"] == "replace"]
+    choosing = bool(pending) and len(reviews) == SOURCE["processedCount"]
+    if state in ("paid", "shipped") and pending:
+        abort(409, description="Сначала согласуйте замены")
+    if choosing and state == "offer":
+        state = "matching"
     if state not in STATES:
         abort(404)
     _, step, payment, title, note = STATES[state]
     order = deepcopy(SOURCE)
+    order.update(paymentBlocked=bool(pending), replacementIds=pending,
+                 choosingReplacements=choosing and step != 0, reviews=reviews if step else {})
     if step == 0:
         order["invoice"] = None
         for item in order["items"]:
@@ -48,6 +66,24 @@ def snapshot():
                 item["status"] = "unavailable"
 
     matched = [i for i in order["items"] if i["status"] == "matched"]
+    for item in matched:
+        options = variants(item)
+        review = reviews.get(item["id"], {})
+        selected = next((v for v in options if v["sku"] == review.get("sku")), options[0])
+        if selected != options[0]:
+            item.update(supplierName=selected["name"], supplierSku=selected["sku"], substituted=True)
+        if choosing and item["id"] in pending:
+            item["options"] = [v for v in options if v != selected] + [selected]
+    if any(item.get("substituted") for item in matched):
+        order["invoice"].update(number="DEMO-853933-R", filename="invoice-revised.pdf",
+                                url="/materials/invoice-revised.pdf")
+    if choosing and step:
+        title = "Выберите замены"
+        note = "Остались только товары, для которых вы запросили замену. Цена и срок отгрузки те же. После выбора вернёмся к предложению."
+    elif pending and step:
+        note = "Завершите проверку всех подобранных товаров. Затем покажем варианты замены. До согласования оплата недоступна."
+    elif step == 2 and payment == "unpaid" and len(reviews) == len(matched):
+        note = "Все 9 предложений согласованы. Тройник DN160/110 не вошёл в счёт. Можно перейти к демонстрации оплаты."
     total = sum(i["quantity"] * i["unitPriceKopecks"] for i in matched)
     if matched and (total != SOURCE["totalKopecks"] or any(
         i["quantity"] * i["unitPriceKopecks"] != i["lineTotalKopecks"] for i in matched
@@ -67,29 +103,53 @@ def rub(value):
     return f"{whole:,}".replace(",", "\u00a0") + (f",{part:02}" if part else "") + "\u00a0₽"
 
 
+def current_order():
+    with database() as db:
+        return snapshot(load_reviews(db), request.args.get("state", "matching"))
+
+
+@app.errorhandler(409)
+def conflict(error):
+    if request.endpoint == "index":
+        return redirect("/?state=matching")
+    return jsonify(error=error.description, redirect="/?state=matching"), 409
+
+
 @app.get("/")
 def index():
-    visitor()
-    return render_template("order.html", o=snapshot(), steps=STEPS, states=STATES)
+    order = current_order()
+    if order["state"] != request.args.get("state", "matching"):
+        return redirect("/?state=matching")
+    return render_template("order.html", o=order, steps=STEPS, states=STATES)
 
 
 @app.get("/api/orders/853933")
 def api():
-    order = snapshot()
-    order["reviews"] = load_reviews() if order["processedCount"] else {}
-    return jsonify(order)
+    return jsonify(current_order())
 
 
 @app.route("/api/orders/853933/items/<int:item_id>/review", methods=["PUT", "DELETE"])
 def review(item_id):
-    order = snapshot()
-    item = next((i for i in order["items"] if i["id"] == item_id), None)
-    if not item:
+    with database(write=True) as db:
+        order = snapshot(load_reviews(db), request.args.get("state", "matching"))
+        item = next((i for i in order["items"] if i["id"] == item_id), None)
+        if not item:
+            abort(404)
+        if order["paymentStatus"] != "unpaid" or item["status"] != "matched":
+            abort(409)
+        change_review(db, order, item)
+        updated = snapshot(load_reviews(db), order["state"])
+    return jsonify(updated)
+
+
+@app.get("/materials/invoice-revised.pdf")
+def revised_invoice():
+    with database() as db:
+        order = snapshot(load_reviews(db), "offer")
+    if order["invoice"]["url"] != request.path:
         abort(404)
-    if order["paymentStatus"] != "unpaid" or item["status"] != "matched":
-        abort(409)
-    change_review(order["state"], item_id)
-    return jsonify(reviews=load_reviews())
+    return send_file(make_invoice(order), mimetype="application/pdf", as_attachment=True,
+                     download_name=order["invoice"]["filename"])
 
 
 @app.get("/materials/invoice-demo.pdf")
@@ -103,6 +163,6 @@ def headers(response):
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
     )
-    if request.endpoint in ("index", "api", "review"):
+    if request.endpoint in ("index", "api", "review", "revised_invoice"):
         return private_response(response)
     return response

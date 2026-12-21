@@ -1,5 +1,5 @@
 """Private demo decisions, scoped to a browser and order line."""
-from contextlib import closing
+from contextlib import closing, contextmanager
 import hashlib
 import re
 import secrets
@@ -13,6 +13,8 @@ COOKIE = "pulsar_demo"
 
 
 def visitor():
+    if "new_token" in g:
+        return hashlib.sha256(g.new_token.encode()).hexdigest()
     token = request.cookies.get(COOKIE, "")
     if not re.fullmatch("[0-9a-f]{64}", token):
         if request.method not in ("GET", "HEAD"):
@@ -30,27 +32,41 @@ def private_response(response):
     return response
 
 
-def connect():
-    db = sqlite3.connect(current_app.config["DATABASE"], timeout=4)
-    db.execute("""CREATE TABLE IF NOT EXISTS reviews (
-        visitor TEXT, scenario TEXT, item INTEGER, decision TEXT, comment TEXT,
-        updated INTEGER, PRIMARY KEY(visitor, scenario, item)
-    )""")
-    return db
+@contextmanager
+def database(write=False):
+    with closing(sqlite3.connect(current_app.config["DATABASE"], timeout=4)) as db, db:
+        db.execute("""CREATE TABLE IF NOT EXISTS reviews (
+            visitor TEXT, scenario TEXT, item INTEGER, decision TEXT, comment TEXT,
+            updated INTEGER, sku TEXT, PRIMARY KEY(visitor, scenario, item)
+        )""")
+        if write or not has_sku(db):
+            db.execute("BEGIN IMMEDIATE")
+            if not has_sku(db):
+                db.execute("ALTER TABLE reviews ADD COLUMN sku TEXT")
+        yield db
 
 
-def load_reviews():
+def has_sku(db):
+    return any(row[1] == "sku" for row in db.execute("PRAGMA table_info(reviews)"))
+
+
+def load_reviews(db):
     # Earlier versions saved separate decisions per scenario. Last edit wins.
-    with closing(connect()) as db:
-        rows = db.execute("""SELECT item, decision, comment FROM reviews
-            WHERE visitor=? AND updated>? ORDER BY updated, rowid""",
-            (visitor(), int(time.time()) - TTL))
-        return {item: dict(decision=choice, comment=note) for item, choice, note in rows}
+    rows = db.execute("""SELECT item, decision, comment, sku FROM reviews
+        WHERE visitor=? AND updated>? ORDER BY updated, rowid""",
+        (visitor(), int(time.time()) - TTL))
+    return {item: {"decision": choice, "comment": note, **({"sku": sku} if sku else {})}
+            for item, choice, note, sku in rows}
 
 
-def change_review(state, item):
+def change_review(db, order, item):
     owner = visitor()
     now = int(time.time())
+    item_id = item["id"]
+    choosing = order["choosingReplacements"]
+    if choosing and (not item.get("options") or request.method == "DELETE"):
+        abort(409)
+    sku = item["supplierSku"] if item.get("substituted") else None
     if request.method == "PUT":
         body = request.get_json(silent=True)
         if not isinstance(body, dict):
@@ -61,12 +77,19 @@ def change_review(state, item):
         note = note.strip()
         if len(note) > 500 or (choice == "replace" and not note):
             abort(400)
-        if choice == "approved":
+        if choosing:
+            if choice != "approved" or body.get("sku") not in [v["sku"] for v in item["options"]]:
+                abort(409)
+            sku = body["sku"]
+            note = order["reviews"][item_id]["comment"]
+        elif "sku" in body:
+            abort(409)
+        elif choice == "approved":
             note = ""
-    with closing(connect()) as db, db:
-        db.execute("DELETE FROM reviews WHERE updated <= ?", (now - TTL,))
-        # Replace all previous versions atomically. Scenario records where the edit was made.
-        db.execute("DELETE FROM reviews WHERE visitor=? AND item=?", (owner, item))
-        if request.method == "PUT":
-            db.execute("INSERT INTO reviews VALUES (?, ?, ?, ?, ?, ?)",
-                       (owner, state, item, choice, note, now))
+
+    db.execute("DELETE FROM reviews WHERE updated <= ?", (now - TTL,))
+    db.execute("DELETE FROM reviews WHERE visitor=? AND item=?", (owner, item_id))
+    if request.method == "PUT":
+        db.execute("INSERT INTO reviews (visitor, scenario, item, decision, comment, updated, sku) "
+                   "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                   (owner, order["state"], item_id, choice, note, now, sku))

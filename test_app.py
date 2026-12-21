@@ -53,8 +53,10 @@ class OrderTests(unittest.TestCase):
         replacement = {"decision": "replace", "comment": "Другой производитель"}
         self.assertEqual(self.client.put(path, json=replacement).status_code, 200)
         self.assertEqual(self.order()["reviews"]["1"], replacement)
-        for state in ("offer", "paid", "shipped"):
-            self.assertEqual(self.order(state)["reviews"]["1"], replacement)
+        self.assertEqual(self.order("offer")["reviews"]["1"], replacement)
+        for state in ("paid", "shipped"):
+            self.assertEqual(self.client.get("/api/orders/853933?state=" + state).status_code, 409)
+            self.assertEqual(self.client.get("/?state=" + state).location, "/?state=matching")
         self.assertEqual(self.order("received")["reviews"], {})
         self.assertEqual(self.client.delete(path + "?state=paid").status_code, 409)
         other = app.test_client()
@@ -81,6 +83,35 @@ class OrderTests(unittest.TestCase):
                         {"decision": "replace", "comment": "a" * 501}, []):
             self.assertEqual(self.client.put(path.format(1), json=invalid).status_code, 400)
         self.assertEqual(self.order()["reviews"], {})
+
+    def test_replacement_round(self):
+        self.order()
+        path = "/api/orders/853933/items/{}/review"
+        for i in range(1, 10):
+            choice = "replace" if i in (2, 4) else "approved"
+            result = self.client.put(path.format(i), json={"decision": choice, "comment": "test"})
+            self.assertEqual(result.status_code, 200)
+        order = self.order("offer")
+        self.assertTrue(order["choosingReplacements"])
+        self.assertEqual(order["state"], "matching")
+        self.assertEqual(set(order["replacementIds"]), {2, 4})
+        self.assertEqual(self.client.delete(path.format(2)).status_code, 409)
+        for bad in (None, "DEMO-003-A", "bad"):
+            res = self.client.put(path.format(2), json={"decision": "approved", "sku": bad})
+            self.assertEqual(res.status_code, 409)
+        self.client.put(path.format(2), json={"decision": "approved", "sku": "DEMO-002-A"})
+        self.assertEqual(self.order()["replacementIds"], [4])
+        self.assertEqual(self.client.get("/api/orders/853933?state=paid").status_code, 409)
+        self.client.put(path.format(4), json={"decision": "approved", "sku": "DEMO-004"})
+        paid = self.order("paid")
+        self.assertFalse(paid["paymentBlocked"])
+        self.assertEqual(paid["items"][1]["supplierSku"], "DEMO-002-A")
+        self.assertEqual(paid["totalKopecks"], 13178600)
+        url = paid["invoice"]["url"]
+        self.assertEqual(url, "/materials/invoice-revised.pdf")
+        self.assertEqual(app.test_client().get(url).status_code, 404)
+        with self.client.get(url) as pdf:
+            self.assertTrue(pdf.data.startswith(b"%PDF"))
 
     def test_invoice(self):
         with self.client.get(self.order()["invoice"]["url"]) as response:
