@@ -3,7 +3,7 @@ from copy import deepcopy
 import json
 from pathlib import Path
 
-from flask import Flask, abort, jsonify, request, send_from_directory
+from flask import Flask, abort, jsonify, render_template, request, send_from_directory
 
 app = Flask(__name__)
 DATA = Path(__file__).parent / "data"
@@ -63,6 +63,9 @@ def rub(value):
     return f"{whole:,}".replace(",", "\u00a0") + (f",{part:02}" if part else "") + "\u00a0₽"
 
 
+@app.get("/")
+def index():
+    return render_template("order.html", o=snapshot(), steps=STEPS, states=STATES)
 
 
 @app.get("/api/orders/853933")
