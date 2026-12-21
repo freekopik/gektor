@@ -204,12 +204,6 @@
         }
         return;
       }
-      // Only the last previously unchecked line of the initial pass starts selection.
-      if (result.state === 'matching' && !reviews[current] && result.paymentBlocked &&
-          Object.keys(result.reviews).length === buttons.length) {
-        location.assign(replacementPage);
-        return;
-      }
       if (result.items.some((item, i) => items[i] && item.supplierSku !== items[i].supplierSku) ||
           result.invoice.url !== document.querySelector('a.download').getAttribute('href')) {
         location.reload();
